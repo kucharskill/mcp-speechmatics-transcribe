@@ -1,6 +1,8 @@
 # Speechmatics Transcribe
 
-Transcribe local audio and video files with Speechmatics using a CLI or MCP server.
+Turn local audio and video recordings into searchable transcripts, speaker-labeled
+subtitles, and readable Markdown with Speechmatics. Use the CLI for individual
+files or connect the MCP server to a compatible client.
 Requires Node.js 22.12+. Optional MP3 conversion requires FFmpeg in PATH.
 
 ## Quick start
@@ -40,41 +42,15 @@ Logins are optional. Keep credentials outside the repository.
 On Windows, clients that require an executable path can use npx.cmd.
 For a local env file, append --env-file and its absolute path.
 With no file argument, the command starts the MCP server; the explicit mcp subcommand
-remains supported. MCP is a thin adapter: it obtains tool definitions from the CLI
-at startup and on every tools/list request, then forwards each tools/call to a
-separate CLI process. An npx-managed installation resolves the latest published CLI
-through npx, reusing npm's cache. Local launches, including npm scripts, use the CLI
-from the same installation through the current Node.js executable. Ambiguous
-launches use the same-installation CLI.
-Changes detected during discovery emit notifications/tools/list_changed. Clients
-must request the tool list to discover updates; no background polling is performed.
-In-flight calls continue with their starting version. The CLI inherits the
-environment and selected env-file path; execution arguments travel over stdin.
-CLI startup or network failures are reported without stopping an established MCP
-connection. Startup discovery must succeed before the MCP connection is initialized.
-Allow enough tool time for npm startup,
-uploads and processing; the built-in API timeout is 900 seconds.
+also works. New npx launches resolve the current published package. An already
+running MCP wrapper keeps its loaded code until restarted. For npx-managed
+installations, individual tool calls resolve the latest CLI through npx.
+Allow enough tool time for uploads and processing; the API timeout defaults to
+900 seconds.
 
 The transcribe tool requires an absolute file path. Optional parameters are model,
 language, disableDiarization, audioEvents, convertToMp3, and timeoutSeconds.
 Missing credentials are reported when the tool is called; tool discovery remains available.
-
-## Machine-readable CLI
-
-`--tool-manifest` prints a JSON document containing `protocol: 1`,
-`serverInfo`, and `tools` with MCP-compatible names, descriptions, and JSON Schemas.
-It does not require API credentials. `--execute-tool` reads one JSON request from
-stdin and prints one MCP-compatible tool result to stdout:
-
-```json
-{"protocol":1,"name":"transcribe","arguments":{"file":"/path/to/recording.mp3"}}
-```
-
-Execution validates arguments against the same definitions used by the manifest.
-Tool failures return `isError: true` and text content. Human-facing file commands
-retain their existing output and exit-code behavior. Internal `--worker` remains
-an alias for execution. CLI and MCP are distributed together in the same package;
-the adapter contains no transcription-specific schemas or execution logic.
 
 ## Configuration
 
@@ -160,59 +136,11 @@ API transcription errors are returned without retrying on another account.
 Audio is uploaded to Speechmatics in EU1. Transcription usage is billed by Speechmatics.
 An API timeout can leave a remote job running; its ID is retained when available.
 
-## MCP discovery cache
+## Development
 
-MCP discovery is shared across processes in the operating system temporary
-directory under `transcription/discovery/`. Its default lifetime is 10 minutes
-from a successful refresh; cache hits do not extend it. Set
-`SPEECHMATICS_DISCOVERY_CACHE_TTL_MS` to change the lifetime, or `0` to disable it.
-Tool descriptions reflect the defaults captured during that refresh. Environment
-changes create a different cache entry; edits inside an env file take effect on
-the next refresh or after invalidation.
-
-Local expiry is independent of discovery response hints: even `ttlMs: 0` does
-not disable the local cache. The complete final tool catalog and its metadata
-are preserved without rewriting `ttlMs`, `cacheScope`, `resultType`, or `_meta`.
-Discovery carrying request/session identifiers is returned intact and skips
-disk caching. JSON-RPC request IDs are always supplied by the current exchange.
-
-Cache filenames hash the CLI command, arguments, working directory, and complete
-effective environment. `CODEX_TOOL_CALL_ID`, `PATH`, and names starting with
-`INIT_` or `NPM_` are excluded from the hash (the PATH and prefix checks are
-case-insensitive); additional
-names can be listed in `SPEECHMATICS_DISCOVERY_CACHE_KEY_EXCLUDE`. These exclusions
-never remove variables from the CLI environment. Windows environment names are
-case-insensitive. Exclude only transient values that do not affect discovery.
-
-Only validated tool definitions and server identity are cached, with timestamps
-and an opaque hash. Environment values, credentials, session state, and tool-call
-results are not stored. Expired or damaged entries are refreshed, and tool-list
-change notifications invalidate the cache. Warm discovery and legacy MCP ping
-do not start a CLI process. Actual tool calls always delegate to the CLI.
-
-At startup, each MCP wrapper appends one `{pid, startedAt, env}` record to the
-local `env-startup.jsonl` beside the cache. It captures the original wrapper
-environment before preparing the backend environment. This diagnostic file
-contains raw environment values, including credentials, and is created with
-user-only permissions where supported. It remains outside the repository and
-package; keep its contents private. Snapshot failures do not prevent startup.
-
-## Development and releases
-
-```sh
-npm ci
-npm run check
-npm run release:prepare
-```
-
-Source entry points are cli.js and mcp.js; shared code is under modules/.
-A published GitHub Release triggers .github/workflows/release.yml. The tag must
-match the package version. npm publishing uses GitHub OIDC after a trusted
-publisher is configured for this repository and release.yml.
-
-For the first publication, authenticate with npm login and publish the checked archive
-from .tmp/releases/ using npm publish with --access public.
-The release workflow publishes stable versions under latest and prereleases under next.
+Run npm ci followed by npm run check. The checks use offline API fixtures.
+See the [technical reference](https://github.com/kucharskill/mcp-speechmatics-transcribe/blob/main/docs/technical.md)
+for CLI integration, discovery behavior, and release maintenance.
 
 ## License
 

@@ -42,7 +42,8 @@
     "mcp": "node mcp.js",
     "check": "node scripts/check.mjs",
     "release:prepare": "npm run check && node scripts/prepare-release.mjs",
-    "release:publish": "node scripts/publish-release.mjs"
+    "release:publish": "node scripts/publish-release.mjs",
+    "release:auto": "node scripts/automatic-release.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/server": "^2.4.0",
