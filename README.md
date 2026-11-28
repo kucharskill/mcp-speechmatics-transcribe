@@ -136,12 +136,6 @@ API transcription errors are returned without retrying on another account.
 Audio is uploaded to Speechmatics in EU1. Transcription usage is billed by Speechmatics.
 An API timeout can leave a remote job running; its ID is retained when available.
 
-## Development
-
-Run npm ci followed by npm run check. The checks use offline API fixtures.
-See the [technical reference](https://github.com/kucharskill/mcp-speechmatics-transcribe/blob/main/docs/technical.md)
-for CLI integration, discovery behavior, and release maintenance.
-
 ## License
 
 MIT. This project is an independent client and is not affiliated with Speechmatics.
