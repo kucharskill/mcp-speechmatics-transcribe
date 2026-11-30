@@ -170,28 +170,27 @@ test("media settings expose defaults and respect environment and invocation prec
   } finally { await rm(directory, { recursive: true, force: true }); }
 });
 
-test("prepare-only needs no token and minimum duration is checked after cuts before any API call", async () => {
+test("minLength skips retained audio before API calls and defaults to zero", async () => {
   const { directory, input } = await fixture();
   const guard = join(directory, "no-api.mjs");
   await writeFile(guard, "globalThis.fetch=()=>{throw new Error('Unexpected API call');};\n");
   const env = { ...process.env, TEMP: directory, TMP: directory, TMPDIR: directory };
   for (const key of Object.keys(env)) if (/^SPEECHMATICS_/i.test(key)) delete env[key];
-  env.SPEECHMATICS_ENV_FILE = join(directory, "missing.env");
-  const execute = (args, environment = env) => JSON.parse(execFileSync(process.execPath, ["--import", pathToFileURL(guard).href, "cli.js", ...args], { env: environment, encoding: "utf8" }));
+  Object.assign(env,{SPEECHMATICS_ENV_FILE:join(directory,"missing.env"),SPEECHMATICS_TOKENS:"synthetic-token"});
   try {
-    const prepared = execute([input, "--prepare-only", "--silence-minimum-seconds", "0.5", "--silence-margin-seconds", "0.1", "--extract-frames"]);
-    assert.equal(prepared.status, "prepared");
-    assert.equal(prepared.originalSeconds, 4);
-    assert.ok(prepared.compactSeconds < 2.3);
-    assert.equal(prepared.file, prepared.preparedFile);
-    assert.ok(prepared.frames.count > 0);
-    assert.equal(prepared.markdownFile, undefined);
-    const skipped = execute([input, "--minimum-seconds", "3", "--silence-minimum-seconds", "0.5", "--silence-margin-seconds", "0.1"], { ...env, SPEECHMATICS_TOKENS: "synthetic-token" });
-    assert.equal(skipped.status, "skipped");
-    assert.equal(skipped.originalSeconds, 4);
-    assert.ok(skipped.compactSeconds < 3);
-    const worker = JSON.parse(execFileSync(process.execPath, ["--import", pathToFileURL(guard).href, "cli.js", "--execute-tool"], { env, encoding: "utf8", input: JSON.stringify({protocol:1,name:"transcribe",arguments:{file:input,prepareOnly:true,removeSilence:false}}) }));
-    assert.equal(worker.structuredContent.status,"prepared");
+    const skipped = JSON.parse(execFileSync(process.execPath,["--import",pathToFileURL(guard).href,"cli.js",input,"--min-length","3","--silence-minimum-seconds","0.5","--silence-margin-seconds","0.1"],{env,encoding:"utf8"}));
+    assert.equal(skipped.status,"skipped");
+    assert.equal(skipped.originalSeconds,4);
+    assert.ok(skipped.compactSeconds<3);
+    const worker = JSON.parse(execFileSync(process.execPath,["--import",pathToFileURL(guard).href,"cli.js","--execute-tool"],{env,encoding:"utf8",input:JSON.stringify({protocol:1,name:"transcribe",arguments:{file:input,minLength:5,removeSilence:false}})}));
+    assert.equal(worker.structuredContent.status,"skipped");
     assert.equal(worker.structuredContent.compactSeconds,4);
-  } finally { await rm(directory, { recursive: true, force: true }); }
+    const manifest=JSON.parse(execFileSync(process.execPath,["cli.js","--tool-manifest"],{env,encoding:"utf8"}));
+    const fields=manifest.tools[0].inputSchema.properties;
+    assert.match(fields.minLength.description,/default: 0/);
+    assert.equal(fields.prepareOnly,undefined);
+    assert.equal(fields.minimumSeconds,undefined);
+    assert.equal(defaults.minLength,0);
+    assert.equal(optionsSchema.safeParse({...defaults,minLength:-1}).success,false);
+  } finally { await rm(directory,{recursive:true,force:true}); }
 });

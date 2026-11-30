@@ -58,11 +58,8 @@ Silence removal is enabled for all audio and video formats. By default, it remov
 intervals below -40 dB lasting at least 3 seconds, retaining a 0.3-second margin
 at each end. Lower the threshold for quiet speech, or set removeSilence=false
 (CLI: --no-remove-silence) to disable it. An entirely silent input is skipped
-without submitting a Speechmatics job. Set minimumSeconds (CLI: --minimum-seconds)
+without submitting a Speechmatics job. Set minLength (CLI: --min-length)
 to skip recordings whose retained audio is too short; the default is 0.
-Use prepareOnly=true (CLI: --prepare-only) to prepare media and optional screenshots
-without credentials or API calls. The result reports prepared or skipped status,
-paths, originalSeconds, and compactSeconds; no transcript is created.
 
 Enable extractFrames to save PNG screenshots alongside a video transcription.
 These can help with illustrated notes and slide references. The default changes
@@ -133,8 +130,7 @@ Source installations otherwise load .env from the package directory.
 | SPEECHMATICS_DIARIZATION | speaker | Speaker attribution; MCP only exposes disabling it |
 | SPEECHMATICS_AUDIO_EVENTS | true | Enable events for Standard and Enhanced |
 | SPEECHMATICS_TIMEOUT_SECONDS | 900 | Upload and processing timeout in seconds |
-| SPEECHMATICS_MINIMUM_SECONDS | 0 | Skip retained audio below this duration before API calls |
-| SPEECHMATICS_PREPARE_ONLY | false | Prepare media and screenshots without API calls |
+| SPEECHMATICS_MIN_LENGTH | 0 | Skip retained audio below this duration before API calls |
 | SPEECHMATICS_REMOVE_SILENCE | true | Remove silent intervals before upload |
 | SPEECHMATICS_SILENCE_THRESHOLD_DB | -40 | Silence threshold in dB |
 | SPEECHMATICS_SILENCE_MINIMUM_SECONDS | 3 | Minimum silent interval |

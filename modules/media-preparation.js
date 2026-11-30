@@ -27,7 +27,7 @@ export function parseAnalysis(stdout, stderr, options) {
 export async function prepareMedia(input, directory, id, options) {
   const compressed = [".mp3", ".aac", ".ogg", ".m4a", ".flac"].includes(extname(input).toLowerCase());
   const output = join(directory, `audio-${id}.mp3`);
-  if (!options.removeSilence && !options.extractFrames && !options.minimumSeconds && !options.prepareOnly) {
+  if (!options.removeSilence && !options.extractFrames && !options.minLength) {
     const conversion = compressed ? null : await convertAudio(input, output);
     return { file: compressed ? input : output, conversion, timeline: null, timelineFile: null, frames: null };
   }
@@ -43,7 +43,7 @@ export async function prepareMedia(input, directory, id, options) {
   const { timeline, hasVideo, normalizeAudio, mp3Audio } = parseAnalysis(analysis.stdout, analysis.stderr, options);
   const timelineFile = join(directory, `timeline-${id}.json`);
   await writeFile(timelineFile, JSON.stringify({ source: input, ...timeline }, null, 2) + "\n", { flag: "wx" });
-  if (!timeline.segments.length || timeline.compactSeconds < 0.01 || timeline.compactSeconds < options.minimumSeconds) return { file: null, conversion: null, timeline, timelineFile, frames: null, skipped: true };
+  if (!timeline.segments.length || timeline.compactSeconds < 0.01 || timeline.compactSeconds < options.minLength) return { file: null, conversion: null, timeline, timelineFile, frames: null, skipped: true };
   const cut = timeline.compactSeconds < timeline.originalSeconds - 0.000001;
   const renderAudio = cut || normalizeAudio || !compressed;
   const copyAudio = renderAudio && !cut && !normalizeAudio && mp3Audio;

@@ -5,8 +5,7 @@ import { defaults, optionsSchema } from "./options.js";
 
 const booleanSetting = z.enum(["true", "false"]).transform((value) => value === "true");
 const environmentSchema = z.object({
-  SPEECHMATICS_MINIMUM_SECONDS: z.coerce.number().optional(),
-  SPEECHMATICS_PREPARE_ONLY: booleanSetting.optional(),
+  SPEECHMATICS_MIN_LENGTH: z.coerce.number().optional(),
   SPEECHMATICS_REMOVE_SILENCE: booleanSetting.optional(),
   SPEECHMATICS_SILENCE_THRESHOLD_DB: z.coerce.number().optional(),
   SPEECHMATICS_SILENCE_MINIMUM_SECONDS: z.coerce.number().optional(),
@@ -40,7 +39,7 @@ export function parseTokens(source) {
   return parsed.data;
 }
 
-export async function loadConfig(overrides = {}, { requireTokens = true, allowPreparation = false } = {}) {
+export async function loadConfig(overrides = {}, { requireTokens = true } = {}) {
   const environment = { ...process.env };
   const loaded = dotenv.config({
     path: process.env.SPEECHMATICS_ENV_FILE ?? fileURLToPath(new URL("../.env", import.meta.url)),
@@ -51,8 +50,7 @@ export async function loadConfig(overrides = {}, { requireTokens = true, allowPr
 
   const env = environmentSchema.parse(environment);
   const environmentOptions = {
-    minimumSeconds: env.SPEECHMATICS_MINIMUM_SECONDS,
-    prepareOnly: env.SPEECHMATICS_PREPARE_ONLY,
+    minLength: env.SPEECHMATICS_MIN_LENGTH,
     removeSilence: env.SPEECHMATICS_REMOVE_SILENCE,
     silenceThresholdDb: env.SPEECHMATICS_SILENCE_THRESHOLD_DB,
     silenceMinimumSeconds: env.SPEECHMATICS_SILENCE_MINIMUM_SECONDS,
@@ -73,7 +71,7 @@ export async function loadConfig(overrides = {}, { requireTokens = true, allowPr
   const options = optionsSchema.parse({
     ...defaults, ...defined(environmentOptions), ...defined(overrides),
   });
-  const needsTokens = requireTokens && !(allowPreparation && options.prepareOnly);
+  const needsTokens = requireTokens;
   if (needsTokens && environment.SPEECHMATICS_TOKENS === undefined) throw new Error("Set SPEECHMATICS_TOKENS in the process environment or .env file.");
   const tokens = needsTokens ? parseTokens(environment.SPEECHMATICS_TOKENS) : [];
   return { tokens, options };

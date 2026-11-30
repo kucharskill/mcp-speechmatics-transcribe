@@ -21,7 +21,7 @@ export async function transcribe(file, overrides = {}) {
   const input = resolve(file);
   const inputName = basename(input);
   if (!(await stat(input)).isFile()) throw new Error(`Expected an audio or video file: ${input}`);
-  const { tokens, options } = await loadConfig(overrides, { allowPreparation: true });
+  const { tokens, options } = await loadConfig(overrides);
   options.audioEvents &&= ["standard", "enhanced"].includes(options.model);
 
   const started = Date.now();
@@ -52,11 +52,7 @@ export async function transcribe(file, overrides = {}) {
       record.audioDurationSeconds = 0;
       record.audioDurationHours = 0;
       record.originalDurationSeconds = preparation.timeline.originalSeconds;
-      result = { ...media, status: "skipped", reason: preparation.timeline.compactSeconds < 0.01 ? "No audio remains after silence removal." : "Prepared audio is shorter than minimumSeconds." };
-    } else if (options.prepareOnly) {
-      record.status = "prepared";
-      record.originalDurationSeconds = media.originalSeconds;
-      result = { ...media, status: "prepared", file: preparation.file, convertedFile, conversion };
+      result = { ...media, status: "skipped", reason: preparation.timeline.compactSeconds < 0.01 ? "No audio remains after silence removal." : "Prepared audio is shorter than minLength." };
     } else {
       await initializeUsage(tokens).catch(() => {});
       record.reservationExpiresAt = new Date(Date.now() + options.timeoutSeconds * 1000).toISOString();
