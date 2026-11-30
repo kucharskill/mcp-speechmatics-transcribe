@@ -23,7 +23,7 @@ test("automatic audio preparation passes compressed files through and handles FF
     globalThis.runtimeResolutions=0;
     registerHooks({
       resolve(name,context,next){return name==='mcp-ffmpeg-runtime'?{url:'fixture:runtime',shortCircuit:true}:next(name,context);},
-      load(url,context,next){return url==='fixture:runtime'?{format:'module',shortCircuit:true,source:"export async function resolveBinary(tool){globalThis.runtimeResolutions++;if(process.env.AUDIO_MODE==='missing-bundle')throw new Error('fixture missing provider');return {command:process.env.FFMPEG_FIXTURE_COMMAND};}"}:next(url,context);}
+      load(url,context,next){return url==='fixture:runtime'?{format:'module',shortCircuit:true,source:"export async function resolveBinary(tool,...options){if(tool!=='ffmpeg'||options.length)throw new Error('Runtime preference must be omitted');globalThis.runtimeResolutions++;if(process.env.AUDIO_MODE==='missing-bundle')throw new Error('fixture missing provider');return {command:process.env.FFMPEG_FIXTURE_COMMAND};}"}:next(url,context);}
     });
     cp.execFile=(command,args,options,callback)=>{
       assert.equal(command,process.env.FFMPEG_FIXTURE_COMMAND);assert.ok(args.includes('0:a:0'));
