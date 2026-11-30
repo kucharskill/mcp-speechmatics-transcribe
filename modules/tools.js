@@ -11,14 +11,13 @@ export function createTools(configuredDefaults) {
   return {
     transcribe: {
       definition: {
-        description: `${description} Return paths to raw JSON, segments, WebVTT subtitles, and Markdown.`,
+        description: `${description} MP3, AAC, OGG, M4A, and FLAC files are uploaded unchanged. Other formats are automatically prepared as MP3 using FFmpeg from PATH. Return paths to raw JSON, segments, WebVTT subtitles, and Markdown.`,
         inputSchema: z.strictObject({
           file: z.string().min(1).describe("Absolute path to a local audio or video file."),
           model: optionFields.model.optional().describe(`Configured default: ${configuredDefaults.model}. enhanced: highest accuracy for a selected language. standard: faster processing and archival transcription. melia-1: MULTILANGUAGE, language switching within recordings. oak-1: MULTILANGUAGE, healthcare recordings. Use language=multi for melia-1 and oak-1; neither supports audio events.`),
           language: optionFields.language.optional().describe(`Configured default: ${configuredDefaults.language}. Language code such as pl or en for enhanced/standard. Use multi for MULTILANGUAGE models melia-1 and oak-1.`),
           disableDiarization: z.boolean().optional().describe(`Configured speaker diarization: ${configuredDefaults.diarization === "none" ? "disabled" : "enabled"}. Set true to disable it. Omit or pass false to use the server setting.`),
           audioEvents: optionFields.audioEvents.optional().describe(`Configured default: ${configuredDefaults.audioEvents}. Detect laughter, music, and applause with Standard/Enhanced. Automatically disabled for melia-1/oak-1. Set false to disable.`),
-          convertToMp3: optionFields.convertToMp3.optional().describe(`Configured default: ${configuredDefaults.convertToMp3}. Convert non-MP3 files with system FFmpeg before uploading.`),
           timeoutSeconds: optionFields.timeoutSeconds.optional().describe(`Configured default: ${configuredDefaults.timeoutSeconds} seconds. Upload and API processing timeout, independent of recording duration.`),
         }),
       },

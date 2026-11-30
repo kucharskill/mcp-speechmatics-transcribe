@@ -14,7 +14,7 @@ import { initializeUsage, refreshUsage, roundHours } from "./usage.js";
 
 const ffmpeg = promisify(execFile);
 
-async function convertAudio(input, output) {
+export async function convertAudio(input, output) {
   const args = ["-nostdin", "-hide_banner", "-loglevel", "error", "-y", "-i", input, "-map", "0:a:0"];
   try {
     await ffmpeg("ffmpeg", [...args, "-c:a", "copy", output], { windowsHide: true });
@@ -27,6 +27,8 @@ async function convertAudio(input, output) {
     return "encoded";
   } catch (error) {
     await rm(output, { force: true });
+    if (error.code === "ENOENT") throw new Error("FFmpeg was not found in PATH.");
+    if (/matches no streams|does not contain any stream/i.test(error.stderr ?? "")) throw new Error("No audio stream was found in the input file.");
     throw new Error(`FFmpeg could not convert the file: ${error.stderr?.trim() || error.message}`);
   }
 }
@@ -59,7 +61,7 @@ export async function transcribe(file, overrides = {}) {
     await mkdir(directory, { recursive: true });
     let convertedFile = null;
     let conversion = null;
-    if (options.convertToMp3 && extname(input).toLowerCase() !== ".mp3") {
+    if (![".mp3", ".aac", ".ogg", ".m4a", ".flac"].includes(extname(input).toLowerCase())) {
       convertedFile = join(directory, `audio-${id}.mp3`);
       conversion = await convertAudio(input, convertedFile);
     }

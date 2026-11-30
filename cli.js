@@ -19,8 +19,6 @@ const program = new Command()
   .addOption(new Option("--diarization <mode>", `Diarization (default: ${defaults.diarization})`).choices(optionFields.diarization.options))
   .option("--audio-events", "Detect laughter, music, and applause with Standard or Enhanced (enabled by default)")
   .option("--no-audio-events", "Disable audio event detection")
-  .option("--convert-to-mp3", "Convert non-MP3 input using FFmpeg")
-  .option("--no-convert-to-mp3", "Disable MP3 conversion")
   .option("--timeout-seconds <seconds>", `API timeout (default: ${defaults.timeoutSeconds} seconds)`, Number)
   .addHelpText("after", "\nPrecedence: CLI arguments, process environment, .env, built-in defaults.")
   .hook("preAction", () => {

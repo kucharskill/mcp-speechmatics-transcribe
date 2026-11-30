@@ -9,7 +9,6 @@ const environmentSchema = z.object({
   SPEECHMATICS_LANGUAGE: z.string().optional(),
   SPEECHMATICS_DIARIZATION: z.string().optional(),
   SPEECHMATICS_AUDIO_EVENTS: booleanSetting.optional(),
-  SPEECHMATICS_CONVERT_TO_MP3: booleanSetting.optional(),
   SPEECHMATICS_TIMEOUT_SECONDS: z.coerce.number().int().positive().optional(),
 });
 const tokenSchema = z.array(z.object({
@@ -48,7 +47,6 @@ export async function loadConfig(overrides = {}, { requireTokens = true } = {}) 
     language: env.SPEECHMATICS_LANGUAGE,
     diarization: env.SPEECHMATICS_DIARIZATION,
     audioEvents: env.SPEECHMATICS_AUDIO_EVENTS,
-    convertToMp3: env.SPEECHMATICS_CONVERT_TO_MP3,
     timeoutSeconds: env.SPEECHMATICS_TIMEOUT_SECONDS,
   };
   const defined = (values) => Object.fromEntries(Object.entries(values).filter(([, value]) => value !== undefined));

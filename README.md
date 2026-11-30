@@ -3,7 +3,7 @@
 Turn local audio and video recordings into searchable transcripts, speaker-labeled
 subtitles, and readable Markdown with Speechmatics. Use the CLI for individual
 files or connect the MCP server to a compatible client.
-Requires Node.js 22.12+. Optional MP3 conversion requires FFmpeg in PATH.
+Requires Node.js 22.12+. Files other than MP3, AAC, OGG, M4A, and FLAC require FFmpeg in PATH.
 
 ## Quick start
 
@@ -49,8 +49,14 @@ Allow enough tool time for uploads and processing; the API timeout defaults to
 900 seconds.
 
 The transcribe tool requires an absolute file path. Optional parameters are model,
-language, disableDiarization, audioEvents, convertToMp3, and timeoutSeconds.
+language, disableDiarization, audioEvents, and timeoutSeconds.
 Missing credentials are reported when the tool is called; tool discovery remains available.
+
+MP3, AAC, OGG, M4A, and FLAC files are uploaded unchanged, based on their file
+extension. Other files are prepared automatically: FFmpeg first tries to copy
+the first audio stream into an MP3, then encodes it to MP3 if copying fails.
+Prepared audio stays in the output folder. Missing FFmpeg, missing audio, and
+conversion failures are reported before upload. FFprobe is not required.
 
 ## Configuration
 
@@ -79,7 +85,6 @@ Source installations otherwise load .env from the package directory.
 | SPEECHMATICS_LANGUAGE | pl | Language code; use multi for multilingual models |
 | SPEECHMATICS_DIARIZATION | speaker | Speaker attribution; MCP only exposes disabling it |
 | SPEECHMATICS_AUDIO_EVENTS | true | Enable events for Standard and Enhanced |
-| SPEECHMATICS_CONVERT_TO_MP3 | false | Convert non-MP3 input through FFmpeg |
 | SPEECHMATICS_TIMEOUT_SECONDS | 900 | Upload and processing timeout in seconds |
 
 Boolean environment variables accept true or false.
@@ -102,7 +107,7 @@ transcription/<input filename>/:
 - Raw json-v2 transcript and segment JSON.
 - WebVTT subtitles with voice spans such as <v.speaker S1>.
 - Markdown with the filename, source folder, speaker labels, and paragraph start times.
-- An MP3 copy when conversion is requested.
+- An automatically prepared MP3 when the input requires audio extraction or conversion.
 
 Markdown paragraphs split at sentence boundaries after 30 seconds or 80 words, or
 when the speaker changes. Polish speaker and known event labels are retained for
