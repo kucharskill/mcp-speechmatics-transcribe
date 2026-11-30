@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { mkdir, mkdtemp, writeFile, rm, readdir } from "node:fs/promises";
 import { resolve, join, basename } from "node:path";
 import { pathToFileURL } from "node:url";
-import { convertAudio } from "../modules/transcribe.js";
+import { convertAudio } from "../modules/media-process.js";
 import { getFfmpegCommand } from "../modules/ffmpeg.js";
 
 test("automatic audio preparation passes compressed files through and handles FFmpeg before API calls", async () => {
@@ -13,6 +13,7 @@ test("automatic audio preparation passes compressed files through and handles FF
   const root = resolve("."), preload = join(directory, "mock.mjs");
   await writeFile(preload, `
     import assert from 'node:assert/strict';
+    import timers from 'node:timers/promises';
     import cp from 'node:child_process';
     import Module,{syncBuiltinESMExports} from 'node:module';
     import {writeFileSync,appendFileSync} from 'node:fs';
@@ -32,7 +33,7 @@ test("automatic audio preparation passes compressed files through and handles FF
         const error=new Error('conversion failed');error.stderr=mode==='no-audio'?"Stream map '0:a:0' matches no streams.":'Invalid media or incompatible codec';callback(error);return;
       }
       writeFileSync(output,copy?'copied audio':'encoded audio');callback(null,'','');
-    };syncBuiltinESMExports();
+    };timers.setTimeout=async()=>{};syncBuiltinESMExports();
     globalThis.fetch=async(url,init)=>{
       requests++;const u=new URL(url);
       if(u.pathname==='/v2/usage')return Response.json({since:u.searchParams.get('since'),until:u.searchParams.get('until'),summary:[],details:[]});
@@ -54,7 +55,7 @@ test("automatic audio preparation passes compressed files through and handles FF
   `);
   const env = { ...process.env, TEMP: directory, TMP: directory, TMPDIR: directory };
   for (const name of Object.keys(env)) if (/^SPEECHMATICS_/i.test(name)) delete env[name];
-  Object.assign(env, { SPEECHMATICS_ENV_FILE: join(directory, "missing.env"), SPEECHMATICS_TOKENS: "synthetic-token" });
+  Object.assign(env, { SPEECHMATICS_REMOVE_SILENCE: "false", SPEECHMATICS_ENV_FILE: join(directory, "missing.env"), SPEECHMATICS_TOKENS: "synthetic-token" });
   try {
     for (const [extension, mode] of [[".mp3", "pass"], [".AAC", "pass"], [".ogg", "pass"], [".m4a", "pass"], [".flac", "pass"], [".mp4", "copy"], [".wav", "encoded"], [".mkv", "missing"], [".avi", "missing-bundle"], [".mov", "no-audio"], [".bin", "bad-media"]]) {
       const file = join(directory, mode + extension);

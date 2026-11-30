@@ -100,6 +100,7 @@ test("CLI and MCP use an explicit env file and export a mocked transcription", {
     if (key.startsWith("SPEECHMATICS_")) delete environment[key];
   }
   environment.SPEECHMATICS_DISCOVERY_CACHE_TTL_MS = "0";
+  environment.SPEECHMATICS_REMOVE_SILENCE = "false";
   const envFile = join(directory, ".env");
   const input = join(directory, "sample.mp3");
   const transcript = {
@@ -116,6 +117,7 @@ test("CLI and MCP use an explicit env file and export a mocked transcription", {
   const mock = join(directory, "mock.mjs");
   await writeFile(mock, `
     import assert from "node:assert/strict";
+    import timers from "node:timers/promises";
     import childProcess from "node:child_process";
     import { syncBuiltinESMExports } from "node:module";
     import { appendFileSync } from "node:fs";
@@ -131,6 +133,7 @@ test("CLI and MCP use an explicit env file and export a mocked transcription", {
       if (mode === "--execute-tool" && ++workerCalls === 3) return originalSpawn(process.execPath, ["-e", "process.exit(7)"], { ...options, shell: false });
       return originalSpawn(process.execPath, ["--import", import.meta.url, ${JSON.stringify(join(root, "cli.js"))}, mode], { ...options, shell: false });
     };
+    timers.setTimeout = async () => {};
     syncBuiltinESMExports();
     globalThis.fetch = async (url, init) => {
       if (init.method === "POST") {

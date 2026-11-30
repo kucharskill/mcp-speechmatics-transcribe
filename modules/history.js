@@ -56,9 +56,7 @@ export async function reserveToken(tokens, record) {
     const metrics = ordered.map((candidate) => {
       const snapshot = usage.find((item) => item.tokenSha256 === candidate.sha && item.since === "1970-01-01");
       const local = entries.filter((entry) => entry.tokenSha256 === candidate.sha);
-      const pendingSeconds = local.filter((entry) => entry.status === "success" && entry.finishedAt > snapshot?.requestedAt)
-        .reduce((total, entry) => total + (entry.audioDurationSeconds ?? 0), 0);
-      return { candidate, known: !!snapshot, until: snapshot?.until, seconds: (snapshot?.durationSeconds ?? 0) + pendingSeconds, running: local.filter((entry) => entry.status === "running" && entry.reservationExpiresAt > new Date().toISOString()).length };
+      return { candidate, known: !!snapshot, until: snapshot?.until, seconds: snapshot?.durationSeconds ?? 0, running: local.filter((entry) => entry.status === "running" && entry.reservationExpiresAt > new Date().toISOString()).length };
     });
     // Compare hours only when every eligible account has the same lifetime scope.
     const comparable = metrics.every((item) => item.known) && new Set(metrics.map((item) => item.until)).size === 1;

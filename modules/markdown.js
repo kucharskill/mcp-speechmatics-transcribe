@@ -1,3 +1,4 @@
+import { formatTime } from "./time-format.js";
 import { basename, dirname } from "node:path";
 import { buildSegments } from "./segments.js";
 
@@ -16,11 +17,7 @@ function plainMarkdown(text) {
 
 function startLabel(time) {
   if (!Number.isFinite(time) || time < 0) return "";
-  const total = Math.floor(time);
-  const hours = Math.floor(total / 3600);
-  const minutes = String(Math.floor(total / 60) % 60).padStart(2, "0");
-  const seconds = String(total % 60).padStart(2, "0");
-  return (hours ? `${hours}:` : "") + `${minutes}:${seconds}`;
+  return formatTime(time);
 }
 
 export function buildMarkdown(input, transcript, audioEvents = []) {

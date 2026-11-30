@@ -11,13 +11,23 @@ export function createTools(configuredDefaults) {
   return {
     transcribe: {
       definition: {
-        description: `${description} MP3, AAC, OGG, M4A, and FLAC files are uploaded unchanged. Other formats are automatically prepared as MP3 using FFmpeg supplied by the npm dependencies; no system FFmpeg is required. Return paths to raw JSON, segments, WebVTT subtitles, and Markdown.`,
+        description: `${description} Silence removal is enabled by default for every format. Optional adaptive video screenshots can help create illustrated notes. JSON, Markdown, subtitles, and PNG names use original recording timestamps. FFmpeg is supplied by npm dependencies. Return paths to JSON, segments, WebVTT subtitles, Markdown, timeline, and optional frames.`,
         inputSchema: z.strictObject({
           file: z.string().min(1).describe("Absolute path to a local audio or video file."),
           model: optionFields.model.optional().describe(`Configured default: ${configuredDefaults.model}. enhanced: highest accuracy for a selected language. standard: faster processing and archival transcription. melia-1: MULTILANGUAGE, language switching within recordings. oak-1: MULTILANGUAGE, healthcare recordings. Use language=multi for melia-1 and oak-1; neither supports audio events.`),
           language: optionFields.language.optional().describe(`Configured default: ${configuredDefaults.language}. Language code such as pl or en for enhanced/standard. Use multi for MULTILANGUAGE models melia-1 and oak-1.`),
           disableDiarization: z.boolean().optional().describe(`Configured speaker diarization: ${configuredDefaults.diarization === "none" ? "disabled" : "enabled"}. Set true to disable it. Omit or pass false to use the server setting.`),
           audioEvents: optionFields.audioEvents.optional().describe(`Configured default: ${configuredDefaults.audioEvents}. Detect laughter, music, and applause with Standard/Enhanced. Automatically disabled for melia-1/oak-1. Set false to disable.`),
+          removeSilence: optionFields.removeSilence.optional().describe(`Configured default: ${configuredDefaults.removeSilence}. Remove silence from any supported input before sending audio; false disables it.`),
+          silenceThresholdDb: optionFields.silenceThresholdDb.optional().describe(`Configured default: ${configuredDefaults.silenceThresholdDb}. Silence detection threshold in dB; quiet speech may require a lower threshold.`),
+          silenceMinimumSeconds: optionFields.silenceMinimumSeconds.optional().describe(`Configured default: ${configuredDefaults.silenceMinimumSeconds}. Minimum silence duration in seconds before a cut.`),
+          silenceMarginSeconds: optionFields.silenceMarginSeconds.optional().describe(`Configured default: ${configuredDefaults.silenceMarginSeconds}. Seconds retained on both sides of a silent interval; less than half the minimum duration.`),
+          extractFrames: optionFields.extractFrames.optional().describe(`Configured default: ${configuredDefaults.extractFrames}. Optional video screenshots may help create notes or identify slides. Enable only when useful; no images are interpreted. Audio-only inputs report no_video.`),
+          frameMode: optionFields.frameMode.optional().describe(`Configured default: ${configuredDefaults.frameMode}. changes: adaptive selection based on visual activity and local changes; interval: evenly distributed candidates. Both cover the full retained video.`),
+          frameIntervalSeconds: optionFields.frameIntervalSeconds.optional().describe(`Configured default: ${configuredDefaults.frameIntervalSeconds}. Candidate spacing in seconds; 0 is automatic. Short-lived changes between samples can be missed.`),
+          frameMaxCount: optionFields.frameMaxCount.optional().describe(`Configured default: ${configuredDefaults.frameMaxCount}. Maximum images across the entire retained video, not a cutoff at its beginning. Adaptive selection may return fewer.`),
+          frameMaxHeight: optionFields.frameMaxHeight.optional().describe(`Configured default: ${configuredDefaults.frameMaxHeight}. Maximum PNG height in pixels, without upscaling.`),
+          frameChangeThreshold: optionFields.frameChangeThreshold.optional().describe(`Configured default: ${configuredDefaults.frameChangeThreshold}. Average grayscale pixel-difference threshold for near-duplicate suppression; higher retains fewer similar images.`),
           timeoutSeconds: optionFields.timeoutSeconds.optional().describe(`Configured default: ${configuredDefaults.timeoutSeconds} seconds. Upload and API processing timeout, independent of recording duration.`),
         }),
       },

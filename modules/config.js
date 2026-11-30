@@ -5,6 +5,16 @@ import { defaults, optionsSchema } from "./options.js";
 
 const booleanSetting = z.enum(["true", "false"]).transform((value) => value === "true");
 const environmentSchema = z.object({
+  SPEECHMATICS_REMOVE_SILENCE: booleanSetting.optional(),
+  SPEECHMATICS_SILENCE_THRESHOLD_DB: z.coerce.number().optional(),
+  SPEECHMATICS_SILENCE_MINIMUM_SECONDS: z.coerce.number().optional(),
+  SPEECHMATICS_SILENCE_MARGIN_SECONDS: z.coerce.number().optional(),
+  SPEECHMATICS_EXTRACT_FRAMES: booleanSetting.optional(),
+  SPEECHMATICS_FRAME_MODE: z.string().optional(),
+  SPEECHMATICS_FRAME_INTERVAL_SECONDS: z.coerce.number().optional(),
+  SPEECHMATICS_FRAME_MAX_COUNT: z.coerce.number().optional(),
+  SPEECHMATICS_FRAME_MAX_HEIGHT: z.coerce.number().optional(),
+  SPEECHMATICS_FRAME_CHANGE_THRESHOLD: z.coerce.number().optional(),
   SPEECHMATICS_MODEL: z.string().optional(),
   SPEECHMATICS_LANGUAGE: z.string().optional(),
   SPEECHMATICS_DIARIZATION: z.string().optional(),
@@ -43,6 +53,16 @@ export async function loadConfig(overrides = {}, { requireTokens = true } = {}) 
   const tokens = requireTokens ? parseTokens(environment.SPEECHMATICS_TOKENS) : [];
   const env = environmentSchema.parse(environment);
   const environmentOptions = {
+    removeSilence: env.SPEECHMATICS_REMOVE_SILENCE,
+    silenceThresholdDb: env.SPEECHMATICS_SILENCE_THRESHOLD_DB,
+    silenceMinimumSeconds: env.SPEECHMATICS_SILENCE_MINIMUM_SECONDS,
+    silenceMarginSeconds: env.SPEECHMATICS_SILENCE_MARGIN_SECONDS,
+    extractFrames: env.SPEECHMATICS_EXTRACT_FRAMES,
+    frameMode: env.SPEECHMATICS_FRAME_MODE,
+    frameIntervalSeconds: env.SPEECHMATICS_FRAME_INTERVAL_SECONDS,
+    frameMaxCount: env.SPEECHMATICS_FRAME_MAX_COUNT,
+    frameMaxHeight: env.SPEECHMATICS_FRAME_MAX_HEIGHT,
+    frameChangeThreshold: env.SPEECHMATICS_FRAME_CHANGE_THRESHOLD,
     model: env.SPEECHMATICS_MODEL,
     language: env.SPEECHMATICS_LANGUAGE,
     diarization: env.SPEECHMATICS_DIARIZATION,

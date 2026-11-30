@@ -10,6 +10,9 @@ test("usage rotation, concurrent high-water updates, history migration, and tran
   const moduleUrl = (name) => pathToFileURL(resolve("modules", name + ".js")).href;
   const script = `
     import assert from 'node:assert/strict';
+    import timers from 'node:timers/promises';
+    import {syncBuiltinESMExports} from 'node:module';
+    timers.setTimeout=async(ms)=>{assert.equal(ms,2000);};syncBuiltinESMExports();
     import {mkdir,writeFile,rm,readFile} from 'node:fs/promises';
     import {createHash} from 'node:crypto';
     import {join} from 'node:path';
@@ -30,9 +33,9 @@ test("usage rotation, concurrent high-water updates, history migration, and tran
     assert.equal(second.sha,sha(tokens[0]));
     await updateRecord({id:'one',status:'success',finishedAt:new Date().toISOString(),audioDurationSeconds:72000});
     await updateRecord({id:'two',status:'success',finishedAt:new Date().toISOString(),audioDurationSeconds:0});
-    assert.equal((await reserveToken(tokens,{id:'three'})).sha,sha(tokens[0]));
+    assert.equal((await reserveToken(tokens,{id:'three'})).sha,sha(tokens[1]));
     await updateRecord({id:'three',status:'error',tokenDisabled:true});
-    assert.equal((await reserveToken(tokens,{id:'four'})).sha,sha(tokens[1]));
+    assert.equal((await reserveToken(tokens,{id:'four'})).sha,sha(tokens[0]));
     await updateUsage(snapshot(tokens[1],11,'2026-11-29'));
     await updateUsage(snapshot(tokens[1],99,'2026-11-28'));
     assert.equal((await readLog()).usage.find(x=>x.tokenSha256===sha(tokens[1])).durationHours,11);
@@ -70,7 +73,7 @@ test("usage rotation, concurrent high-water updates, history migration, and tran
   try {
     execFileSync(process.execPath, ["--input-type=module"], {
       input: script, encoding: "utf8", env: { ...process.env, TEMP: directory, TMP: directory, TMPDIR: directory,
-        SPEECHMATICS_ENV_FILE: join(directory, "missing.env"), SPEECHMATICS_TOKENS: "account-a:private-token-a,account-b:private-token-b", SPEECHMATICS_MODEL: "enhanced" },
+        SPEECHMATICS_REMOVE_SILENCE: "false", SPEECHMATICS_ENV_FILE: join(directory, "missing.env"), SPEECHMATICS_TOKENS: "account-a:private-token-a,account-b:private-token-b", SPEECHMATICS_MODEL: "enhanced" },
     });
   } finally { await rm(directory, { recursive: true, force: true }); }
 });

@@ -48,16 +48,57 @@ installations, individual tool calls resolve the latest CLI through npx.
 Allow enough tool time for uploads and processing; the API timeout defaults to
 900 seconds.
 
-The transcribe tool requires an absolute file path. Optional parameters are model,
-language, disableDiarization, audioEvents, and timeoutSeconds.
+The transcribe tool requires an absolute file path. It exposes transcription,
+silence removal, and optional screenshot settings with their configured defaults.
 Missing credentials are reported when the tool is called; tool discovery remains available.
 
-MP3, AAC, OGG, M4A, and FLAC files are uploaded unchanged, based on their file
-extension. Other files are prepared automatically: FFmpeg first tries to copy
-the first audio stream into an MP3, then encodes it to MP3 if copying fails.
-Prepared audio stays in the output folder. Missing audio and
-conversion failures are reported before upload. System FFmpeg and FFprobe are not
-required. Keep npm optional dependencies enabled so the platform binary is installed.
+## Media preparation and screenshots
+
+Silence removal is enabled for all audio and video formats. By default, it removes
+intervals below -40 dB lasting at least 3 seconds, retaining a 0.3-second margin
+at each end. Lower the threshold for quiet speech, or set removeSilence=false
+(CLI: --no-remove-silence) to disable it. An entirely silent input is skipped
+without submitting a Speechmatics job.
+
+Enable extractFrames to save PNG screenshots alongside a video transcription.
+These can help with illustrated notes and slide references. The default changes
+mode distributes an adaptive budget across the entire retained video, favoring
+visual activity and local changes while suppressing nearby duplicates. It may
+produce fewer images than frameMaxCount. The interval mode distributes images
+evenly over the retained footage, also respecting the total limit.
+
+```json
+{
+  "file": "C:/recordings/lecture.mp4",
+  "extractFrames": true,
+  "frameMode": "changes",
+  "frameMaxCount": 80,
+  "frameMaxHeight": 1080
+}
+```
+
+Equivalent CLI:
+
+```sh
+npx -y --prefer-online mcp-speechmatics-transcribe@latest recording.mp4 --extract-frames --frame-max-count 80
+```
+
+frameIntervalSeconds controls candidate spacing; 0 uses automatic spacing. The
+scan is bounded to about 20,000 candidates for long recordings. Very brief changes
+between candidates can be missed. frameChangeThreshold controls similarity
+suppression, with higher values treating more nearby images as duplicates.
+
+Audio and screenshots are taken from the retained intervals. Transcript timestamps
+and screenshot filenames are restored to the original recording's timeline, so
+removing silence does not change where a quoted passage can be found in the source.
+Audio-only inputs report no_video when screenshots are requested.
+
+When no silence needs removal, MP3, AAC, OGG, M4A, and FLAC files normally pass
+through unchanged, based on their extension. Other inputs are prepared as MP3;
+audio extraction first tries stream copying where possible. Edited audio is encoded
+to MP3. Prepared files stay in the output folder. Missing audio and conversion
+failures are reported before upload. System FFmpeg and FFprobe are not required.
+Keep npm optional dependencies enabled so the platform binary is installed.
 FFmpeg is provided by @seydx/node-av-ffmpeg under its own licenses.
 
 ## Configuration
@@ -88,6 +129,16 @@ Source installations otherwise load .env from the package directory.
 | SPEECHMATICS_DIARIZATION | speaker | Speaker attribution; MCP only exposes disabling it |
 | SPEECHMATICS_AUDIO_EVENTS | true | Enable events for Standard and Enhanced |
 | SPEECHMATICS_TIMEOUT_SECONDS | 900 | Upload and processing timeout in seconds |
+| SPEECHMATICS_REMOVE_SILENCE | true | Remove silent intervals before upload |
+| SPEECHMATICS_SILENCE_THRESHOLD_DB | -40 | Silence threshold in dB |
+| SPEECHMATICS_SILENCE_MINIMUM_SECONDS | 3 | Minimum silent interval |
+| SPEECHMATICS_SILENCE_MARGIN_SECONDS | 0.3 | Margin at each end of a silent interval |
+| SPEECHMATICS_EXTRACT_FRAMES | false | Save optional video screenshots |
+| SPEECHMATICS_FRAME_MODE | changes | Adaptive changes or evenly spaced interval selection |
+| SPEECHMATICS_FRAME_INTERVAL_SECONDS | 0 | Candidate spacing; 0 selects automatically |
+| SPEECHMATICS_FRAME_MAX_COUNT | 120 | Maximum image count over the entire retained video |
+| SPEECHMATICS_FRAME_MAX_HEIGHT | 1080 | Maximum PNG height, without upscaling |
+| SPEECHMATICS_FRAME_CHANGE_THRESHOLD | 4.5 | Near-duplicate similarity threshold |
 
 Boolean environment variables accept true or false.
 
@@ -106,10 +157,18 @@ Model capabilities are described in the [Speechmatics documentation](https://doc
 Files are written under the operating system's temporary directory in
 transcription/<input filename>/:
 
-- Raw json-v2 transcript and segment JSON.
+- json-v2 transcript with original recording timestamps, plus segment JSON.
 - WebVTT subtitles with voice spans such as <v.speaker S1>.
 - Markdown with the filename, source folder, speaker labels, and paragraph start times.
-- An automatically prepared MP3 when the input requires audio extraction or conversion.
+- A prepared MP3 when audio needs editing or conversion.
+- A timeline JSON describing retained intervals when media is analyzed.
+- Optional PNG screenshots and a manifest with original and prepared audio times.
+
+Markdown begins with YAML source and prepared-recording paths when media is analyzed.
+It includes timestamps: original, timeline_file, and video_frames_dir when screenshots
+exist. Paragraph times use HH:MM:SS; PNG names use frame-HH-MM-SS-mmm with a unique
+suffix. JSON and WebVTT retain precise timestamps. The JSON media_preparation field
+records the original and submitted audio duration.
 
 Markdown paragraphs split at sentence boundaries after 30 seconds or 80 words, or
 when the speaker changes. Polish speaker and known event labels are retained for
@@ -125,17 +184,18 @@ seconds are retained for comparisons and scheduling.
 
 Before the first transcription, missing lifetime snapshots are fetched for active
 accounts; snapshots ending before today are also refreshed. Selection prefers
-available accounts with the lowest lifetime usage, including completed local jobs
-newer than the usage snapshot. Running reservations distribute concurrent work;
+available accounts with the lowest cached lifetime API usage. Running reservations distribute concurrent work;
 reservations expire at the configured transcription timeout. Ties use round-robin
 order. If usage is unavailable for an eligible account, selection falls back to
 round-robin order with running reservations considered.
 
 After every transcription attempt that reserved a token, its usage is refreshed.
+Successful transcriptions wait 2 seconds before this best-effort request, outside
+the log lock.
 Successful token_status reads also update usage. Updates use a file lock and an
 atomic write, reject smaller counters and older date ranges, and never add repeated
 API totals together. Usage failures preserve previous values and do not fail a
-transcription. Provider reporting can lag; local pending usage is an estimate.
+transcription. Provider reporting can lag; local estimates are not added to API totals.
 Token rotation skips credentials disabled after authentication, entitlement, or
 exhausted-account-limit errors. HTTP 429 rate limits alone do not disable a token.
 API transcription errors are returned without retrying on another account.
