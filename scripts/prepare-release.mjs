@@ -13,7 +13,7 @@ const packed = Array.isArray(packedResult) ? packedResult[0] : packedResult[pkg.
 const expected = [
   "package.json", "cli.js", "mcp.js", "README.md", "LICENSE", ".env.example",
   "modules/audio-events.js", "modules/cli-process.js", "modules/cli-protocol.js",
-  "modules/config.js", "modules/discovery-cache.js", "modules/ffmpeg.js", "modules/history.js", "modules/markdown.js",
+  "modules/config.js", "modules/discovery-cache.js", "modules/ffmpeg.js", "modules/ffmpeg-provider.cjs", "modules/history.js", "modules/markdown.js",
   "modules/frame-selection.js",
   "modules/frames.js",
   "modules/media-preparation.js",

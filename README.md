@@ -3,7 +3,7 @@
 Turn local audio and video recordings into searchable transcripts, speaker-labeled
 subtitles, and readable Markdown with Speechmatics. Use the CLI for individual
 files or connect the MCP server to a compatible client.
-Requires Node.js 22.18+. FFmpeg is supplied automatically by the npm dependencies for supported platforms.
+Requires Node.js 22.18+ and npm. FFmpeg is resolved through npm exec from the provider's latest published package and reused from the npm/npx cache.
 
 ## Quick start
 
@@ -99,7 +99,10 @@ through unchanged, based on their extension. Other inputs are prepared as MP3;
 audio extraction first tries stream copying where possible. Edited audio is encoded
 to MP3. Prepared files stay in the output folder. Missing audio and conversion
 failures are reported before upload. System FFmpeg and FFprobe are not required.
-Keep npm optional dependencies enabled so the platform binary is installed.
+The first media operation in each CLI process checks @seydx/node-av-ffmpeg@latest
+with npm exec --prefer-online. npm/npx caches the provider and platform binary, so
+unchanged versions are reused. Subsequent FFmpeg calls in the same process reuse
+the resolved binary. Keep npm optional dependencies enabled for the platform package.
 FFmpeg is provided by @seydx/node-av-ffmpeg under its own licenses.
 
 ## Configuration

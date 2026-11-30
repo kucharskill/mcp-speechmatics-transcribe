@@ -61,7 +61,7 @@ test("adaptive frame budget covers late changes and interval limits cover the wh
   assert.equal(selectFrames(samples.slice(0, 70), options).length, 1);
 });
 
-test("bundled FFmpeg removes silence, restores frame times, and handles silent/audio-only inputs", async () => {
+test("npm-cached FFmpeg removes silence, restores frame times, and handles silent/audio-only inputs", async () => {
   const { directory, input } = await fixture();
   const options = { ...defaults, silenceMinimumSeconds: 0.5, silenceMarginSeconds: 0.1, extractFrames: true, frameMode: "interval", frameIntervalSeconds: 0.2, frameMaxCount: 6, frameMaxHeight: 64 };
   try {
