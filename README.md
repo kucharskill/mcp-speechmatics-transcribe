@@ -3,7 +3,7 @@
 Turn local audio and video recordings into searchable transcripts, speaker-labeled
 subtitles, and readable Markdown with Speechmatics. Use the CLI for individual
 files or connect the MCP server to a compatible client.
-Requires Node.js 22.12+. Files other than MP3, AAC, OGG, M4A, and FLAC require FFmpeg in PATH.
+Requires Node.js 22.18+. FFmpeg is supplied automatically by the npm dependencies for supported platforms.
 
 ## Quick start
 
@@ -55,8 +55,10 @@ Missing credentials are reported when the tool is called; tool discovery remains
 MP3, AAC, OGG, M4A, and FLAC files are uploaded unchanged, based on their file
 extension. Other files are prepared automatically: FFmpeg first tries to copy
 the first audio stream into an MP3, then encodes it to MP3 if copying fails.
-Prepared audio stays in the output folder. Missing FFmpeg, missing audio, and
-conversion failures are reported before upload. FFprobe is not required.
+Prepared audio stays in the output folder. Missing audio and
+conversion failures are reported before upload. System FFmpeg and FFprobe are not
+required. Keep npm optional dependencies enabled so the platform binary is installed.
+FFmpeg is provided by @seydx/node-av-ffmpeg under its own licenses.
 
 ## Configuration
 

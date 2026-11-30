@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { execFileSync } from "node:child_process";
-import { mkdir, mkdtemp, writeFile, readFile, rm, readdir } from "node:fs/promises";
+import { mkdir, mkdtemp, writeFile, rm, readdir } from "node:fs/promises";
 import { resolve, join, basename } from "node:path";
 import { pathToFileURL } from "node:url";
 import { convertAudio } from "../modules/transcribe.js";
+import { getFfmpegCommand } from "../modules/ffmpeg.js";
 
 test("automatic audio preparation passes compressed files through and handles FFmpeg before API calls", async () => {
   await mkdir(".tmp", { recursive: true });
@@ -13,11 +14,15 @@ test("automatic audio preparation passes compressed files through and handles FF
   await writeFile(preload, `
     import assert from 'node:assert/strict';
     import cp from 'node:child_process';
-    import {syncBuiltinESMExports} from 'node:module';
+    import Module,{syncBuiltinESMExports} from 'node:module';
     import {writeFileSync,appendFileSync} from 'node:fs';
     let ffmpegCalls=0,uploads=0,requests=0;
+    if(process.env.AUDIO_MODE==='missing-bundle'){
+      const resolve=Module._resolveFilename;
+      Module._resolveFilename=function(name,...args){if(name.startsWith('@seydx/node-av-ffmpeg'))throw new Error('fixture missing package');return resolve.call(this,name,...args);};
+    }
     cp.execFile=(command,args,options,callback)=>{
-      assert.equal(command,'ffmpeg');assert.ok(args.includes('0:a:0'));
+      assert.match(command,/node-av-ffmpeg-.*[/\\\\]ffmpeg(?:\\.exe)?$/);assert.ok(args.includes('0:a:0'));
       ffmpegCalls++;const output=args.at(-1);const copy=args.includes('copy');
       appendFileSync(process.env.AUDIO_CALLS,JSON.stringify(args)+'\\n');
       const mode=process.env.AUDIO_MODE;
@@ -41,17 +46,17 @@ test("automatic audio preparation passes compressed files through and handles FF
       return Response.json({job:{status:'done'}});
     };
     process.on('exit',()=>{
-      const failure=['missing','no-audio','bad-media'].includes(process.env.AUDIO_MODE);
+      const failure=['missing','missing-bundle','no-audio','bad-media'].includes(process.env.AUDIO_MODE);
       assert.equal(uploads,failure?0:1);
       if(failure)assert.equal(requests,0);
-      assert.equal(ffmpegCalls,process.env.AUDIO_MODE==='pass'?0:['copy','missing'].includes(process.env.AUDIO_MODE)?1:2);
+      assert.equal(ffmpegCalls,['pass','missing-bundle'].includes(process.env.AUDIO_MODE)?0:['copy','missing'].includes(process.env.AUDIO_MODE)?1:2);
     });
   `);
   const env = { ...process.env, TEMP: directory, TMP: directory, TMPDIR: directory };
   for (const name of Object.keys(env)) if (/^SPEECHMATICS_/i.test(name)) delete env[name];
   Object.assign(env, { SPEECHMATICS_ENV_FILE: join(directory, "missing.env"), SPEECHMATICS_TOKENS: "synthetic-token" });
   try {
-    for (const [extension, mode] of [[".mp3", "pass"], [".AAC", "pass"], [".ogg", "pass"], [".m4a", "pass"], [".flac", "pass"], [".mp4", "copy"], [".wav", "encoded"], [".mkv", "missing"], [".mov", "no-audio"], [".bin", "bad-media"]]) {
+    for (const [extension, mode] of [[".mp3", "pass"], [".AAC", "pass"], [".ogg", "pass"], [".m4a", "pass"], [".flac", "pass"], [".mp4", "copy"], [".wav", "encoded"], [".mkv", "missing"], [".avi", "missing-bundle"], [".mov", "no-audio"], [".bin", "bad-media"]]) {
       const file = join(directory, mode + extension);
       await writeFile(file, "original audio");
       const output = JSON.parse(execFileSync(process.execPath, ["--import", pathToFileURL(preload).href, join(root, "cli.js"), "--execute-tool"], {
@@ -64,7 +69,7 @@ test("automatic audio preparation passes compressed files through and handles FF
         assert.equal(output.structuredContent.convertedFile === null, mode === "pass");
       } else {
         assert.equal(output.isError, true);
-        assert.match(output.content[0].text, mode === "missing" ? /FFmpeg was not found in PATH/ : mode === "no-audio" ? /No audio stream/ : /FFmpeg could not convert/);
+        assert.match(output.content[0].text, mode === "missing" ? /Bundled FFmpeg could not be started/ : mode === "missing-bundle" ? /Bundled FFmpeg is unavailable/ : mode === "no-audio" ? /No audio stream/ : /FFmpeg could not convert/);
         assert.equal((await readdir(join(directory, "transcription", basename(file)))).filter((name) => name.endsWith(".mp3")).length, 0);
       }
     }
@@ -79,14 +84,16 @@ test("automatic audio preparation passes compressed files through and handles FF
   } finally { await rm(directory, { recursive: true, force: true }); }
 });
 
-test("system FFmpeg copies MP3 and encodes PCM or AAC without ffprobe", async (context) => {
-  try { execFileSync("ffmpeg", ["-version"], { stdio: "ignore" }); }
-  catch { context.skip("System FFmpeg is unavailable; mocked preparation tests still run."); return; }
+test("npm-supplied FFmpeg copies MP3 and encodes PCM or AAC with an empty PATH", async () => {
+  const command = getFfmpegCommand();
+  const previousPath = process.env.PATH;
+  process.env.PATH = "";
   await mkdir(".tmp", { recursive: true });
   const directory = await mkdtemp(resolve(".tmp", "ffmpeg-"));
   try {
+    assert.match(execFileSync(command, ["-hide_banner", "-encoders"], { encoding: "utf8" }), /libmp3lame/);
     const wav = join(directory, "tone.wav"), mp3 = join(directory, "tone.mp3"), video = join(directory, "tone.mp4");
-    const run = (args) => execFileSync("ffmpeg", ["-nostdin", "-hide_banner", "-loglevel", "error", "-y", ...args], { stdio: "pipe" });
+    const run = (args) => execFileSync(command, ["-nostdin", "-hide_banner", "-loglevel", "error", "-y", ...args], { stdio: "pipe" });
     run(["-f", "lavfi", "-i", "sine=frequency=440:duration=0.2", wav]);
     assert.equal(await convertAudio(wav, mp3), "encoded");
     const copied = join(directory, "copied.mp3");
@@ -95,5 +102,8 @@ test("system FFmpeg copies MP3 and encodes PCM or AAC without ffprobe", async (c
     assert.equal(await convertAudio(video, join(directory, "video-audio.mp3")), "encoded");
     run(["-f", "lavfi", "-i", "color=size=16x16:duration=0.2", "-c:v", "mpeg4", join(directory, "silent.mp4")]);
     await assert.rejects(convertAudio(join(directory, "silent.mp4"), join(directory, "silent.mp3")), /No audio stream/);
-  } finally { await rm(directory, { recursive: true, force: true }); }
+  } finally {
+    if (previousPath === undefined) delete process.env.PATH; else process.env.PATH = previousPath;
+    await rm(directory, { recursive: true, force: true });
+  }
 });

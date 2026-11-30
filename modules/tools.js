@@ -11,7 +11,7 @@ export function createTools(configuredDefaults) {
   return {
     transcribe: {
       definition: {
-        description: `${description} MP3, AAC, OGG, M4A, and FLAC files are uploaded unchanged. Other formats are automatically prepared as MP3 using FFmpeg from PATH. Return paths to raw JSON, segments, WebVTT subtitles, and Markdown.`,
+        description: `${description} MP3, AAC, OGG, M4A, and FLAC files are uploaded unchanged. Other formats are automatically prepared as MP3 using FFmpeg supplied by the npm dependencies; no system FFmpeg is required. Return paths to raw JSON, segments, WebVTT subtitles, and Markdown.`,
         inputSchema: z.strictObject({
           file: z.string().min(1).describe("Absolute path to a local audio or video file."),
           model: optionFields.model.optional().describe(`Configured default: ${configuredDefaults.model}. enhanced: highest accuracy for a selected language. standard: faster processing and archival transcription. melia-1: MULTILANGUAGE, language switching within recordings. oak-1: MULTILANGUAGE, healthcare recordings. Use language=multi for melia-1 and oak-1; neither supports audio events.`),

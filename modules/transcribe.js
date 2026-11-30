@@ -11,23 +11,25 @@ import { buildSegments } from "./segments.js";
 import { ApiError, getTranscript, submitJob } from "./speechmatics.js";
 import { buildWebVtt } from "./subtitles.js";
 import { initializeUsage, refreshUsage, roundHours } from "./usage.js";
+import { getFfmpegCommand } from "./ffmpeg.js";
 
 const ffmpeg = promisify(execFile);
 
 export async function convertAudio(input, output) {
+  const command = getFfmpegCommand();
   const args = ["-nostdin", "-hide_banner", "-loglevel", "error", "-y", "-i", input, "-map", "0:a:0"];
   try {
-    await ffmpeg("ffmpeg", [...args, "-c:a", "copy", output], { windowsHide: true });
+    await ffmpeg(command, [...args, "-c:a", "copy", output], { windowsHide: true });
     return "copy";
   } catch (error) {
-    if (error.code === "ENOENT") throw new Error("FFmpeg was not found in PATH.");
+    if (error.code === "ENOENT") throw new Error("Bundled FFmpeg could not be started. Reinstall mcp-speechmatics-transcribe with optional dependencies enabled.");
   }
   try {
-    await ffmpeg("ffmpeg", [...args, "-c:a", "libmp3lame", "-q:a", "2", output], { windowsHide: true });
+    await ffmpeg(command, [...args, "-c:a", "libmp3lame", "-q:a", "2", output], { windowsHide: true });
     return "encoded";
   } catch (error) {
     await rm(output, { force: true });
-    if (error.code === "ENOENT") throw new Error("FFmpeg was not found in PATH.");
+    if (error.code === "ENOENT") throw new Error("Bundled FFmpeg could not be started. Reinstall mcp-speechmatics-transcribe with optional dependencies enabled.");
     if (/matches no streams|does not contain any stream/i.test(error.stderr ?? "")) throw new Error("No audio stream was found in the input file.");
     throw new Error(`FFmpeg could not convert the file: ${error.stderr?.trim() || error.message}`);
   }
