@@ -53,6 +53,8 @@ export async function releaseAll(cwd = process.cwd(), { base = baseline } = {}) 
     try {
       if (!assigned) {
         const pkg = JSON.parse(await readFile(join(directory, "package.json"), "utf8"));
+        const refresh = ["mcp-ffmpeg-runtime", "mcp-extract-video-frames"].filter(name => pkg.dependencies?.[name] === "latest");
+        if (refresh.length) execFileSync(process.execPath, [process.env.npm_execpath, "update", ...refresh, "--package-lock-only", "--ignore-scripts", "--no-audit", "--no-fund"], { cwd: directory, stdio: "inherit" });
         const message = git(cwd, "log", "-1", "--format=%B", source);
         const instructions = [...message.matchAll(/^Release-Bump:\s*(\S+)\s*$/gm)];
         if (instructions.length > 1) throw new Error("Use one Release-Bump instruction per source commit.");

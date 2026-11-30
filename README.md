@@ -3,7 +3,8 @@
 Turn local audio and video recordings into searchable transcripts, speaker-labeled
 subtitles, and readable Markdown with Speechmatics. Use the CLI for individual
 files or connect the MCP server to a compatible client.
-Requires Node.js 22.18+ and npm. FFmpeg is resolved through npm exec from the provider's latest published package and reused from the npm/npx cache.
+Requires Node.js 22.18+. FFmpeg and adaptive screenshots are provided by the
+public npm dependencies mcp-ffmpeg-runtime and mcp-extract-video-frames.
 
 ## Quick start
 
@@ -99,11 +100,13 @@ through unchanged, based on their extension. Other inputs are prepared as MP3;
 audio extraction first tries stream copying where possible. Edited audio is encoded
 to MP3. Prepared files stay in the output folder. Missing audio and conversion
 failures are reported before upload. System FFmpeg and FFprobe are not required.
-The first media operation in each CLI process checks @seydx/node-av-ffmpeg@latest
-with npm exec --prefer-online. npm/npx caches the provider and platform binary, so
-unchanged versions are reused. Subsequent FFmpeg calls in the same process reuse
-the resolved binary. Keep npm optional dependencies enabled for the platform package.
-FFmpeg is provided by @seydx/node-av-ffmpeg under its own licenses.
+The shared mcp-ffmpeg-runtime library manages FFmpeg downloads and its binary
+cache. Both dependencies use the latest npm tag and are refreshed when preparing
+a new release; the resolved versions are retained for reproducible release retries.
+The runtime checks and updates its FFmpeg build at media use and reuses the cached
+binary. FFMPEG_CACHE_DIR, FFMPEG_CHANNEL, FFMPEG_OFFLINE, and FFMPEG_PREFER_LOCAL
+configure that runtime. The default uses its managed binary; offline and local
+preferences can opt out of downloading the current build. FFmpeg has its own licenses.
 
 ## Configuration
 

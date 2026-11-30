@@ -1,32 +1,32 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { execFileSync } from "node:child_process";
-import { mkdir, mkdtemp, writeFile, rm, readdir, copyFile } from "node:fs/promises";
+import { mkdir, mkdtemp, writeFile, rm, readdir } from "node:fs/promises";
 import { resolve, join, basename } from "node:path";
 import { pathToFileURL } from "node:url";
 import { convertAudio } from "../modules/media-process.js";
-import { getFfmpegCommand } from "../modules/ffmpeg.js";
+import { resolveBinary } from "mcp-ffmpeg-runtime";
+const {command: providerCommand} = await resolveBinary("ffmpeg");
+process.env.FFMPEG_OFFLINE = "true";
 
 test("automatic audio preparation passes compressed files through and handles FFmpeg before API calls", async () => {
   await mkdir(".tmp", { recursive: true });
   const directory = await mkdtemp(resolve(".tmp", "audio-"));
-  const providerCommand = getFfmpegCommand();
   const root = resolve("."), preload = join(directory, "mock.mjs");
   await writeFile(preload, `
     import assert from 'node:assert/strict';
     import timers from 'node:timers/promises';
     import cp from 'node:child_process';
-    import Module,{syncBuiltinESMExports} from 'node:module';
+    import {registerHooks,syncBuiltinESMExports} from 'node:module';
     import {writeFileSync,appendFileSync} from 'node:fs';
-    let ffmpegCalls=0,uploads=0,requests=0,resolutions=0;
-    cp.execFileSync=(command,args,options)=>{
-      resolutions++;
-      assert.equal(command,process.execPath);assert.ok(args.includes('--package=@seydx/node-av-ffmpeg@latest'));assert.equal(options.shell,false);
-      if(process.env.AUDIO_MODE==='missing-bundle')throw new Error('fixture missing provider');
-      return JSON.stringify({command:process.env.FFMPEG_FIXTURE_COMMAND});
-    };
+    let ffmpegCalls=0,uploads=0,requests=0;
+    globalThis.runtimeResolutions=0;
+    registerHooks({
+      resolve(name,context,next){return name==='mcp-ffmpeg-runtime'?{url:'fixture:runtime',shortCircuit:true}:next(name,context);},
+      load(url,context,next){return url==='fixture:runtime'?{format:'module',shortCircuit:true,source:"export async function resolveBinary(tool){globalThis.runtimeResolutions++;if(process.env.AUDIO_MODE==='missing-bundle')throw new Error('fixture missing provider');return {command:process.env.FFMPEG_FIXTURE_COMMAND};}"}:next(url,context);}
+    });
     cp.execFile=(command,args,options,callback)=>{
-      assert.match(command,/node-av-ffmpeg-.*[/\\\\]ffmpeg(?:\\.exe)?$/);assert.ok(args.includes('0:a:0'));
+      assert.equal(command,process.env.FFMPEG_FIXTURE_COMMAND);assert.ok(args.includes('0:a:0'));
       ffmpegCalls++;const output=args.at(-1);const copy=args.includes('copy');
       appendFileSync(process.env.AUDIO_CALLS,JSON.stringify(args)+'\\n');
       const mode=process.env.AUDIO_MODE;
@@ -52,7 +52,7 @@ test("automatic audio preparation passes compressed files through and handles FF
     process.on('exit',()=>{
       const failure=['missing','missing-bundle','no-audio','bad-media'].includes(process.env.AUDIO_MODE);
       assert.equal(uploads,failure?0:1);
-      assert.equal(resolutions,process.env.AUDIO_MODE==='pass'?0:1);
+      assert.equal(globalThis.runtimeResolutions,process.env.AUDIO_MODE==='pass'?0:1);
       if(failure)assert.equal(requests,0);
       assert.equal(ffmpegCalls,['pass','missing-bundle'].includes(process.env.AUDIO_MODE)?0:['copy','missing'].includes(process.env.AUDIO_MODE)?1:2);
     });
@@ -74,7 +74,7 @@ test("automatic audio preparation passes compressed files through and handles FF
         assert.equal(output.structuredContent.convertedFile === null, mode === "pass");
       } else {
         assert.equal(output.isError, true);
-        assert.match(output.content[0].text, mode === "missing" ? /FFmpeg provider binary could not be started/ : mode === "missing-bundle" ? /FFmpeg provider could not resolve/ : mode === "no-audio" ? /No audio stream/ : /FFmpeg could not convert/);
+        assert.match(output.content[0].text, mode === "missing" ? /FFmpeg provider binary could not be started/ : mode === "missing-bundle" ? /FFmpeg provider is unavailable/ : mode === "no-audio" ? /No audio stream/ : /FFmpeg could not convert/);
         assert.equal((await readdir(join(directory, "transcription", basename(file)))).filter((name) => name.endsWith(".mp3")).length, 0);
       }
     }
@@ -90,7 +90,7 @@ test("automatic audio preparation passes compressed files through and handles FF
 });
 
 test("npm-supplied FFmpeg copies MP3 and encodes PCM or AAC with an empty PATH", async () => {
-  const command = getFfmpegCommand();
+  const command = providerCommand;
   const previousPath = process.env.PATH;
   process.env.PATH = "";
   await mkdir(".tmp", { recursive: true });
@@ -114,19 +114,14 @@ test("npm-supplied FFmpeg copies MP3 and encodes PCM or AAC with an empty PATH",
 });
 
 
-test("latest provider resolves into npm cache and reuses it offline across processes", async () => {
-  const first = getFfmpegCommand();
-  assert.match(first, /[/\\]_npx[/\\]/);
-  assert.equal(getFfmpegCommand(), first);
-  await mkdir(".tmp", {recursive:true});
-  const directory = await mkdtemp(resolve(".tmp","provider space & literal-"));
+test("shared FFmpeg runtime reuses its binary cache offline across processes", async () => {
+  await mkdir(".tmp",{recursive:true});
+  const directory=await mkdtemp(resolve(".tmp","runtime cache-"));
   try {
-    await copyFile("modules/ffmpeg.js",join(directory,"ffmpeg.mjs"));
-    await copyFile("modules/ffmpeg-provider.cjs",join(directory,"ffmpeg-provider.cjs"));
-    const script = join(directory,"resolve.mjs");
-    await writeFile(script, "import {getFfmpegCommand} from './ffmpeg.mjs'; console.log(getFfmpegCommand());");
-    const second = execFileSync(process.execPath,[script],{encoding:"utf8",env:{...process.env,npm_config_offline:"true"}}).trim();
-    assert.equal(second,first);
-    assert.match(execFileSync(second,["-version"],{encoding:"utf8"}),/ffmpeg version/);
-  } finally { await rm(directory,{recursive:true,force:true}); }
+    const script=join(directory,"cache.mjs");
+    await writeFile(script,"import {resolveBinary} from 'mcp-ffmpeg-runtime';console.log((await resolveBinary('ffmpeg',{offline:true})).command);");
+    const command=execFileSync(process.execPath,[script],{encoding:"utf8",env:process.env}).trim();
+    assert.equal(command,providerCommand);
+    assert.match(execFileSync(command,["-version"],{encoding:"utf8"}),/ffmpeg version/);
+  } finally {await rm(directory,{recursive:true,force:true});}
 });

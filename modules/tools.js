@@ -11,7 +11,7 @@ export function createTools(configuredDefaults) {
   return {
     transcribe: {
       definition: {
-        description: `${description} Silence removal is enabled by default for every format. Optional adaptive video screenshots can help create illustrated notes. JSON, Markdown, subtitles, and PNG names use original recording timestamps. FFmpeg is resolved from the provider latest package through the npm/npx cache. Return paths to JSON, segments, WebVTT subtitles, Markdown, timeline, and optional frames.`,
+        description: `${description} Silence removal is enabled by default for every format. Optional adaptive video screenshots can help create illustrated notes. JSON, Markdown, subtitles, and PNG names use original recording timestamps. FFmpeg and screenshots use shared npm libraries with a managed binary cache. Return paths to JSON, segments, WebVTT subtitles, Markdown, timeline, and optional frames.`,
         inputSchema: z.strictObject({
           file: z.string().min(1).describe("Absolute path to a local audio or video file."),
           model: optionFields.model.optional().describe(`Configured default: ${configuredDefaults.model}. enhanced: highest accuracy for a selected language. standard: faster processing and archival transcription. melia-1: MULTILANGUAGE, language switching within recordings. oak-1: MULTILANGUAGE, healthcare recordings. Use language=multi for melia-1 and oak-1; neither supports audio events.`),

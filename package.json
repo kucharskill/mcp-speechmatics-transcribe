@@ -49,6 +49,8 @@
     "@modelcontextprotocol/server": "^2.4.0",
     "commander": "^15.1.0",
     "dotenv": "^18.0.10",
+    "mcp-extract-video-frames": "latest",
+    "mcp-ffmpeg-runtime": "latest",
     "proper-lockfile": "^4.1.2",
     "zod": "^4.6.7"
   },

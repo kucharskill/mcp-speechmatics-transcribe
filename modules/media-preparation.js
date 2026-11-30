@@ -2,7 +2,7 @@ import { writeFile, rm } from "node:fs/promises";
 import { extname, join } from "node:path";
 import { runFfmpeg, convertAudio } from "./media-process.js";
 import { buildTimeline } from "./timeline.js";
-import { frameFilter, renderSelectedFrames, createFrameDirectory } from "./frames.js";
+import { extractFrames } from "mcp-extract-video-frames";
 
 export function parseAnalysis(stdout, stderr, options) {
   const values = [...stdout.matchAll(/^out_time_us=(\d+)/gm)];
@@ -57,32 +57,25 @@ export async function prepareMedia(input, directory, id, options) {
     filters.push(`${timeline.segments.map((_, i) => `[a${i}]`).join("")}concat=n=${timeline.segments.length}:v=0:a=1[audio]`);
   }
   else if (renderAudio && !copyAudio) filters.push("[0:a:0]aresample=16000:async=1:first_pts=0[audio]");
-  let frameSettings, framesDirectory;
-  if (extract) {
-    frameSettings = frameFilter(timeline, options);
-    filters.push(`[0:v:0]${frameSettings.filter},scale=96:96:force_original_aspect_ratio=decrease,format=gray,pad=96:96:(ow-iw)/2:(oh-ih)/2,showinfo=checksum=0[frames]`);
-    framesDirectory = join(directory, `frames-${id}`);
-    await createFrameDirectory(framesDirectory);
-  }
-  if (renderAudio || extract) {
+  if (renderAudio) {
     const script = join(directory, `filters-${id}.txt`);
     await writeFile(script, filters.join(";\n"));
-    const args = ["-loglevel", extract ? "info" : "error", "-y", "-i", input];
-    if (filters.length) args.push("-filter_complex_script", script);
-    if (renderAudio) {
-      args.push("-map", copyAudio ? "0:a:0" : "[audio]", "-c:a", copyAudio ? "copy" : "libmp3lame");
-      if (!copyAudio) args.push("-q:a", "2");
-      args.push(output); file = output;
-      conversion = cut ? "silence_removed" : normalizeAudio ? "timeline_normalized" : copyAudio ? "copy" : "encoded";
-    }
-    const scanFile = extract ? join(framesDirectory, "scan.raw") : null;
-    if (extract) args.push("-map", "[frames]", "-fps_mode", "passthrough", "-threads", "1", "-f", "rawvideo", scanFile);
-    let rendered;
-    try { rendered = await runFfmpeg(args); }
-    catch (error) { await rm(output, { force: true }); if (scanFile) await rm(scanFile, { force: true }); throw new Error(`Media preparation failed: ${error.stderr?.trim() || error.message}`); }
+    const args = ["-loglevel", "error", "-y", "-i", input];
+    if (filters.length) args.push("-/filter_complex", script);
+    args.push("-map", copyAudio ? "0:a:0" : "[audio]", "-c:a", copyAudio ? "copy" : "libmp3lame");
+    if (!copyAudio) args.push("-q:a", "2");
+    args.push(output); file = output;
+    conversion = cut ? "silence_removed" : normalizeAudio ? "timeline_normalized" : copyAudio ? "copy" : "encoded";
+    try { await runFfmpeg(args); }
+    catch (error) { await rm(output, { force: true }); throw new Error(`Media preparation failed: ${error.stderr?.trim() || error.message}`); }
     finally { await rm(script, { force: true }); }
-    if (extract) frames = await renderSelectedFrames(input, framesDirectory, timeline, options, scanFile, rendered.stderr, frameSettings);
   }
-  if (!renderAudio && !compressed) { conversion = await convertAudio(input, output); file = output; }
+  if (extract) frames = await extractFrames(input, {
+    outputDir: join(directory, `frames-${id}`), timeline,
+    frameMode: options.frameMode, frameIntervalSeconds: options.frameIntervalSeconds,
+    frameMaxCount: options.frameMaxCount, frameMaxHeight: options.frameMaxHeight,
+    frameChangeThreshold: options.frameChangeThreshold,
+  });
+
   return { file, conversion, timeline, timelineFile, frames };
 }

@@ -1,11 +1,16 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { rm } from "node:fs/promises";
-import { getFfmpegCommand } from "./ffmpeg.js";
+import { resolveBinary } from "mcp-ffmpeg-runtime";
 
 const execute = promisify(execFile);
+let runtime;
 export async function runFfmpeg(args) {
-  try { return await execute(getFfmpegCommand(), ["-nostdin", "-hide_banner", "-nostats", ...args], { windowsHide: true, maxBuffer: 16 * 1024 * 1024 }); }
+  try {
+    runtime ??= resolveBinary("ffmpeg").catch(error => { runtime = undefined; throw new Error(`FFmpeg provider is unavailable: ${error.message}`); });
+    const { command } = await runtime;
+    return await execute(command, ["-nostdin", "-hide_banner", "-nostats", ...args], { windowsHide: true, shell: false, maxBuffer: 16 * 1024 * 1024 });
+  }
   catch (error) {
     if (error.code === "ENOENT") throw new Error("FFmpeg provider binary could not be started. Check npm connectivity and optional dependencies.");
     throw error;

@@ -4,14 +4,15 @@ import { execFileSync } from "node:child_process";
 import { mkdir, mkdtemp, readFile, writeFile, rm, readdir } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { getFfmpegCommand } from "../modules/ffmpeg.js";
+import { resolveBinary } from "mcp-ffmpeg-runtime";
+const { command } = await resolveBinary("ffmpeg");
+process.env.FFMPEG_OFFLINE = "true";
 import { prepareMedia } from "../modules/media-preparation.js";
 import { defaults, optionsSchema } from "../modules/options.js";
 import { buildTimeline, originalTime, restoreTranscript } from "../modules/timeline.js";
 import { formatTime } from "../modules/time-format.js";
-import { describeSample, selectFrames } from "../modules/frame-selection.js";
 
-const run = (args) => execFileSync(getFfmpegCommand(), ["-nostdin", "-hide_banner", "-loglevel", "error", "-y", ...args], { stdio: "pipe" });
+const run = (args) => execFileSync(command, ["-nostdin", "-hide_banner", "-loglevel", "error", "-y", ...args], { stdio: "pipe" });
 
 async function fixture() {
   await mkdir(".tmp", { recursive: true });
@@ -40,25 +41,6 @@ test("timeline restores original boundaries, events and precise timestamps witho
   assert.equal(formatTime(3902.345), "01:05:02");
   assert.equal(formatTime(3902.345, { filename: true, milliseconds: true }), "01-05-02-345");
   assert.equal(optionsSchema.safeParse({ ...defaults, silenceMarginSeconds: 2 }).success, false);
-});
-
-test("adaptive frame budget covers late changes and interval limits cover the whole recording", () => {
-  const samples = [];
-  let previous = Buffer.alloc(9216);
-  for (let i = 0; i < 100; i++) {
-    const frame = Buffer.alloc(9216, i < 80 ? 0 : (i - 79) * 10);
-    samples.push({ ...describeSample(frame, previous), index: i, time: i });
-    previous = frame;
-  }
-  const options = { ...defaults, frameMaxCount: 5 };
-  const adaptive = selectFrames(samples, options);
-  assert.ok(adaptive.length <= 5);
-  assert.equal(adaptive[0].index, 0);
-  assert.ok(adaptive.some((sample) => sample.index >= 90));
-  assert.equal(new Set(adaptive.map((sample) => sample.index)).size, adaptive.length);
-  const regular = selectFrames(samples, { ...options, frameMode: "interval" });
-  assert.deepEqual(regular.map((sample) => sample.index), [0, 25, 50, 74, 99]);
-  assert.equal(selectFrames(samples.slice(0, 70), options).length, 1);
 });
 
 test("npm-cached FFmpeg removes silence, restores frame times, and handles silent/audio-only inputs", async () => {
