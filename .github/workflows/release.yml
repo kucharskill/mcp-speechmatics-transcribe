@@ -23,6 +23,18 @@ jobs:
           node-version: 24
           registry-url: https://registry.npmjs.org
           package-manager-cache: false
+      - run: npm ci
+      - name: Prepare FFmpeg for isolated media fixtures
+        shell: bash
+        run: |
+          node --input-type=module <<'JS'
+          import { resolveBinary } from 'mcp-ffmpeg-runtime';
+          import { appendFile } from 'node:fs/promises';
+          import { dirname } from 'node:path';
+          const { command } = await resolveBinary('ffmpeg');
+          await appendFile(process.env.GITHUB_PATH, dirname(command) + '\n');
+          await appendFile(process.env.GITHUB_ENV, 'FFMPEG_PREFERRED_RUNTIME=local\n');
+          JS
       - name: Release each pending source commit
         run: npm run release:auto
         env:

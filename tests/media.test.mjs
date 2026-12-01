@@ -96,12 +96,15 @@ test("transcription exports corrected JSON, Markdown metadata and captions while
     import {syncBuiltinESMExports} from 'node:module';
     import {existsSync} from 'node:fs';
     import {join} from 'node:path';
-    timers.setTimeout=async(ms)=>{assert.equal(ms,2000);assert.equal(existsSync(join(process.env.TEMP,'transcription','logs.json.lock')),false);};syncBuiltinESMExports();
+    const actualDelay=timers.setTimeout;let transcriptionCompleted=false,usageWaits=0;
+    timers.setTimeout=async(ms,...args)=>{if(ms!==2000)return actualDelay(ms,...args);usageWaits++;assert.equal(existsSync(join(process.env.TEMP,'transcription','logs.json.lock')),false);};syncBuiltinESMExports();
+    await timers.setTimeout(1);
+    process.on('exit',()=>{if(transcriptionCompleted)assert.equal(usageWaits,1);});
     globalThis.fetch=async(url,init)=>{
       const u=new URL(url);
       if(u.pathname==='/v2/usage')return Response.json({since:u.searchParams.get('since'),until:u.searchParams.get('until'),summary:[],details:[]});
       if(init.method==='POST'){assert.ok(init.body.get('data_file').size>0);return Response.json({id:'prepared-job'});}
-      if(u.pathname.endsWith('/transcript'))return Response.json({job:{duration:2.2},results:[{type:'word',start_time:1.4,end_time:1.6,alternatives:[{content:'Example',speaker:'S1'}]}],audio_events:[{type:'laughter',start_time:1.7,end_time:1.9,confidence:.99}]});
+      if(u.pathname.endsWith('/transcript')){transcriptionCompleted=true;return Response.json({job:{duration:2.2},results:[{type:'word',start_time:1.4,end_time:1.6,alternatives:[{content:'Example',speaker:'S1'}]}],audio_events:[{type:'laughter',start_time:1.7,end_time:1.9,confidence:.99}]});}
       return Response.json({job:{status:'done'}});
     };
   `);
