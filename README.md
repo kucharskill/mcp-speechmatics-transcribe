@@ -41,7 +41,9 @@ Logins are optional. Keep credentials outside the repository.
 ```
 
 > [!TIP]
-> Optional [MCP Lazy Proxy](https://github.com/kucharskill/mcpLazyProxy) helps manage duplicated and orphaned stdio processes. When it starts a backend through `npx -y --prefer-online mcp-speechmatics-transcribe@latest`, each new backend start checks the current package version, including after an idle shutdown.
+> To limit the impact of duplicate and orphaned MCP processes in applications such as Codex, Claude Code, etc., we recommend running this server through [mcpLazyProxy](https://github.com/kucharskill/mcpLazyProxy).
+
+When mcpLazyProxy starts a new backend with `npx -y --prefer-online` and an `@latest` package reference, npm checks the current version. A running backend uses its installed version until its next start.
 
 On Windows, clients that require an executable path can use npx.cmd.
 For a local env file, append --env-file and its absolute path.
