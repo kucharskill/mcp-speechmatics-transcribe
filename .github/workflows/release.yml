@@ -24,6 +24,7 @@ jobs:
           registry-url: https://registry.npmjs.org
           package-manager-cache: false
       - run: npm ci
+      - run: npm update mcp-ffmpeg-runtime mcp-extract-video-frames --ignore-scripts --no-audit --no-fund
       - name: Prepare FFmpeg for isolated media fixtures
         shell: bash
         run: |

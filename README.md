@@ -107,8 +107,8 @@ audio extraction first tries stream copying where possible. Edited audio is enco
 to MP3. Prepared files stay in the output folder. Missing audio and conversion
 failures are reported before upload. System FFmpeg and FFprobe are not required.
 The shared mcp-ffmpeg-runtime library manages FFmpeg downloads and its binary
-cache. The runtime dependency requires ^0.1.4, and the screenshot library uses the latest
-npm tag. Both are refreshed within their declared ranges when preparing
+cache. Both media dependencies use the latest npm tag without version-range restrictions.
+CI updates them before testing, and both are refreshed when preparing
 a new release; the resolved versions are retained for reproducible release retries.
 The runtime checks and updates its FFmpeg build at media use and reuses the cached
 binary. FFMPEG_CACHE_DIR, FFMPEG_CHANNEL, FFMPEG_OFFLINE, and FFMPEG_PREFERRED_RUNTIME
