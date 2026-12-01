@@ -1,13 +1,12 @@
 import { Server, PROTOCOL_VERSION_META_KEY } from "@modelcontextprotocol/server";
 import { serveStdio, StdioServerTransport } from "@modelcontextprotocol/server/stdio";
-import { runCli, resolveCliLaunch, dumpStartupEnvironment } from "./modules/cli-process.js";
-import { createDiscoveryCache } from "./modules/discovery-cache.js";
+import { dumpStartupEnvironment } from "./modules/startup-diagnostics.js";
+import { executeTool, getToolManifest } from "./modules/tools.js";
+import { runTranscription } from "./modules/transcription-worker.js";
 
 dumpStartupEnvironment();
-const launch = resolveCliLaunch();
-const discovery = createDiscoveryCache(launch, () => runCli("--tool-manifest", undefined, { launch }));
 let era;
-let invalidation = Promise.resolve();
+const lifetime = new AbortController();
 class LocalTransport extends StdioServerTransport {
   async start() {
     const dispatch = this.onmessage;
@@ -19,7 +18,6 @@ class LocalTransport extends StdioServerTransport {
         return;
       }
       if (message.method === "notifications/tools/list_changed" && message.id === undefined) {
-        invalidation = discovery.invalidate();
         return;
       }
       dispatch?.(message, extra);
@@ -30,19 +28,16 @@ class LocalTransport extends StdioServerTransport {
 
 async function createServer(context) {
   era = context.era;
-  await invalidation;
-  let manifest = await discovery.get();
+  let manifest = await getToolManifest();
   const server = new Server(manifest.serverInfo, {
     instructions: manifest.serverInfo.description,
     capabilities: { tools: { listChanged: true } },
   });
   server.setRequestHandler("tools/list", async () => {
-    await invalidation;
-    const latest = await discovery.get();
+    const latest = await getToolManifest();
     const changed = JSON.stringify(latest.tools) !== JSON.stringify(manifest.tools);
     manifest = latest;
     if (changed) {
-      await discovery.invalidate();
       await server.sendToolListChanged();
     }
     const { protocol, serverInfo, ...result } = manifest;
@@ -50,9 +45,11 @@ async function createServer(context) {
   });
   server.setRequestHandler("tools/call", async ({ params }, context) => {
     try {
-      return await runCli("--execute-tool", {
-        protocol: 1, name: params.name, arguments: params.arguments ?? {},
-      }, { signal: context?.mcpReq.signal });
+      const requestSignal = context?.mcpReq.signal;
+      const signal = requestSignal ? AbortSignal.any([requestSignal, lifetime.signal]) : lifetime.signal;
+      return params.name === "transcribe"
+        ? await runTranscription(params.arguments ?? {}, { signal })
+        : await executeTool(params.name, params.arguments ?? {}, { signal });
     } catch (error) {
       return { isError: true, content: [{ type: "text", text: JSON.stringify({ message: error.message }) }] };
     }
@@ -60,4 +57,11 @@ async function createServer(context) {
   return server;
 }
 
-serveStdio(createServer, { transport: new LocalTransport() });
+const handle = serveStdio(createServer, { transport: new LocalTransport() });
+process.stdin.once("end", () => lifetime.abort());
+const stop = () => {
+  lifetime.abort();
+  handle.close().catch(() => {}).finally(() => process.stdin.pause());
+};
+process.once("SIGINT", stop);
+process.once("SIGTERM", stop);

@@ -12,10 +12,10 @@ const packedResult = JSON.parse(execFileSync(process.execPath, [
 const packed = Array.isArray(packedResult) ? packedResult[0] : packedResult[pkg.name];
 const expected = [
   "package.json", "cli.js", "mcp.js", "README.md", "LICENSE", ".env.example",
-  "modules/audio-events.js", "modules/cli-process.js", "modules/cli-protocol.js",
-  "modules/config.js", "modules/discovery-cache.js", "modules/history.js", "modules/markdown.js",
+  "modules/audio-events.js", "modules/cli-protocol.js",
+  "modules/config.js", "modules/history.js", "modules/markdown.js",
   "modules/media-preparation.js",
-  "modules/media-process.js",
+  "modules/media-process.js", "modules/transcription-worker.js", "modules/startup-diagnostics.js",
   "modules/timeline.js",
   "modules/time-format.js",
   "modules/options.js", "modules/segments.js", "modules/speechmatics.js",

@@ -54,9 +54,9 @@ export function createTools(configuredDefaults) {
         }),
         annotations: { readOnlyHint: false },
       },
-      execute: async (options) => {
+      execute: async (options, { signal } = {}) => {
         try {
-          const result = await tokenStatus(options);
+          const result = await tokenStatus(options, { signal });
           return { content: [{ type: "text", text: JSON.stringify(result) }], structuredContent: result };
         } catch (error) {
           return { isError: true, content: [{ type: "text", text: JSON.stringify({ message: error.message }) }] };
@@ -66,12 +66,12 @@ export function createTools(configuredDefaults) {
   };
 }
 
-export async function executeTool(name, args) {
+export async function executeTool(name, args, context = {}) {
   const { options } = await loadConfig({}, { requireTokens: false });
   const tools = createTools(options);
   if (!Object.hasOwn(tools, name)) throw new Error("Unknown tool: " + name);
   const tool = tools[name];
-  return tool.execute(tool.definition.inputSchema.parse(args));
+  return tool.execute(tool.definition.inputSchema.parse(args), context);
 }
 
 export async function getToolManifest() {

@@ -8,9 +8,10 @@ export function roundedUsage(usage) {
   return { ...usage, summary: usage.summary.map((row) => ({ ...row, duration_hrs: roundHours(row.duration_hrs) })), details: (usage.details ?? []).map((row) => ({ ...row, duration_hrs: roundHours(row.duration_hrs) })) };
 }
 
-export async function refreshUsage({ token, login }, since = lifetimeSince, until = new Date().toISOString().slice(0, 10)) {
+export async function refreshUsage({ token, login }, since = lifetimeSince, until = new Date().toISOString().slice(0, 10), signal) {
   const requestedAt = new Date().toISOString();
-  const result = await getUsage(token, since, until, AbortSignal.timeout(15000));
+  const timeout = AbortSignal.timeout(15000);
+  const result = await getUsage(token, since, until, signal ? AbortSignal.any([signal, timeout]) : timeout);
   if (result.since?.slice(0, 10) !== since || result.until?.slice(0, 10) !== until) throw new Error("Usage response does not cover the requested dates.");
   if (!Array.isArray(result.summary) || !result.summary.every((row) => Number.isFinite(row.duration_hrs) && row.duration_hrs >= 0 && Number.isInteger(row.count) && row.count >= 0)) throw new Error("Invalid usage statistics.");
   const durationSeconds = result.summary.reduce((total, row) => total + row.duration_hrs * 3600, 0);

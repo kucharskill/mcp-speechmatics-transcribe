@@ -99,7 +99,6 @@ test("CLI and MCP use an explicit env file and export a mocked transcription", {
   for (const key of Object.keys(environment)) {
     if (key.startsWith("SPEECHMATICS_")) delete environment[key];
   }
-  environment.SPEECHMATICS_DISCOVERY_CACHE_TTL_MS = "0";
   environment.SPEECHMATICS_REMOVE_SILENCE = "false";
   const envFile = join(directory, ".env");
   const input = join(directory, "sample.mp3");
@@ -126,7 +125,7 @@ test("CLI and MCP use an explicit env file and export a mocked transcription", {
     childProcess.spawn = (command, args, options) => {
       if (command !== process.execPath || args[0] !== ${JSON.stringify(join(root, "cli.js"))}) return originalSpawn(command, args, options);
       const mode = args.at(-1);
-      assert.ok(["--tool-manifest", "--execute-tool"].includes(mode));
+      assert.equal(mode, "--execute-tool");
       assert.equal(options.shell, false);
       assert.deepEqual(args, [${JSON.stringify(join(root, "cli.js"))}, mode]);
       if (mode === "--execute-tool") appendFileSync(${JSON.stringify(join(directory, "workers.log"))}, "worker\\n");
@@ -212,7 +211,7 @@ test("CLI and MCP use an explicit env file and export a mocked transcription", {
       assert.equal(retry.result.structuredContent.jobId, "synthetic-job");
       const unknown = await call("tools/call", { name: "new-cli-tool", arguments: {} });
       assert.match(unknown.result.content[0].text, /Unknown tool: new-cli-tool/);
-      assert.equal((await readFile(join(directory, "workers.log"), "utf8")).trim().split("\n").length, 5);
+      assert.equal((await readFile(join(directory, "workers.log"), "utf8")).trim().split("\n").length, 4);
     } finally {
       const closed = new Promise((done) => child.once("close", done));
       child.stdin.end();
@@ -236,86 +235,5 @@ test("worker validates protocol, tool names, and arguments without starting MCP"
     const response = JSON.parse(output);
     assert.equal(response.isError, true);
     assert.match(response.content[0].text, message);
-  }
-});
-
-test("npx installation uses an explicit package and clears inherited npm arguments", async () => {
-  const root = resolve(".");
-  await mkdir(".tmp", { recursive: true });
-  const directory = await mkdtemp(join(root, ".tmp", "launcher-"));
-  try {
-    const shim = join(directory, process.platform === "win32" ? "npx.cmd" : "npx");
-    const expected = "-y --prefer-online --package=mcp-speechmatics-transcribe@latest -- mcp-speechmatics-transcribe --execute-tool";
-    await writeFile(shim, process.platform === "win32" ? [
-      "@echo off",
-      'if not "%*"=="-y --prefer-online --package=mcp-speechmatics-transcribe@latest -- mcp-speechmatics-transcribe --execute-tool" exit /b 8',
-      'if defined npm_config_package exit /b 9',
-      'if defined npm_config_call exit /b 10',
-      `"${process.execPath}" "${join(root, "cli.js")}" --execute-tool`,
-      "",
-    ].join("\r\n") : [
-      "#!/bin/sh",
-      `[ "$*" = "${expected}" ] || exit 8`,
-      '[ -z "${npm_config_package+x}" ] || exit 9',
-      '[ -z "${npm_config_call+x}" ] || exit 10',
-      `exec "${process.execPath}" "${join(root, "cli.js")}" --execute-tool`,
-      "",
-    ].join("\n"));
-    await chmod(shim, 0o755);
-    const environment = { ...process.env };
-    environment.npm_command = "exec";
-    environment.npm_config_package = "other-package";
-    environment.npm_config_call = "other-command";
-    const pathKey = Object.keys(environment).find((key) => key.toLowerCase() === "path");
-    environment[pathKey] = directory + (process.platform === "win32" ? ";" : ":") + environment[pathKey];
-    const installation = join(directory, "_npx", "synthetic", "node_modules", "mcp-speechmatics-transcribe", "modules");
-    await mkdir(installation, { recursive: true });
-    await writeFile(join(installation, "cli-process.js"), await readFile("modules/cli-process.js", "utf8"));
-    const output = execFileSync(process.execPath, ["--input-type=module", "-e", `
-      import { runCli } from ${JSON.stringify(pathToFileURL(join(installation, "cli-process.js")).href)};
-      console.log(JSON.stringify(await runCli("--execute-tool", { protocol: 1, name: "unknown-tool", arguments: {} })));
-    `], { env: environment, encoding: "utf8" });
-    const response = JSON.parse(output);
-    assert.equal(response.isError, true);
-    assert.match(response.content[0].text, /Unknown tool/);
-  } finally {
-    await rm(directory, { recursive: true, force: true });
-  }
-});
-
-test("local and ambiguous launches use the CLI from the same installation", async () => {
-  const root = resolve(".");
-  await mkdir(".tmp", { recursive: true });
-  const directory = await mkdtemp(join(root, ".tmp", "local launcher "));
-  try {
-    for (const cached of [false, true]) {
-      const installation = cached
-        ? join(directory, "_npx", "synthetic", "node_modules", "mcp-speechmatics-transcribe")
-        : join(directory, "source checkout");
-      await mkdir(join(installation, "modules"), { recursive: true });
-      await writeFile(join(installation, "modules", "cli-process.js"), await readFile("modules/cli-process.js", "utf8"));
-      await writeFile(join(installation, "cli.js"), `
-        import assert from "node:assert/strict";
-        assert.equal(process.env.npm_config_package, undefined);
-        assert.equal(process.env.npm_config_call, undefined);
-        assert.equal(process.env.SPEECHMATICS_TOKENS, "synthetic-token");
-        console.log(JSON.stringify({ content: [{ type: "text", text: "same-installation" }] }));
-      `);
-      for (const npmCommand of cached ? ["", "run-script"] : ["", "exec", "run-script"]) {
-        const environment = { ...process.env, SPEECHMATICS_TOKENS: "synthetic-token",
-          npm_config_package: "inherited-package", npm_config_call: "inherited-command" };
-        delete environment.npm_command;
-        delete environment.npm_lifecycle_event;
-        if (npmCommand) environment.npm_command = npmCommand;
-        const output = execFileSync(process.execPath, ["--input-type=module", "-e", `
-          import { runCli } from ${JSON.stringify(pathToFileURL(join(installation, "modules", "cli-process.js")).href)};
-          console.log(JSON.stringify(await runCli("--execute-tool", {})));
-        `], { env: environment, encoding: "utf8" });
-        assert.equal(JSON.parse(output).content[0].text, "same-installation");
-      }
-    }
-  } finally {
-    assert.equal(dirname(directory), join(root, ".tmp"));
-    await rm(directory, { recursive: true, force: true });
   }
 });

@@ -40,12 +40,16 @@ Logins are optional. Keep credentials outside the repository.
 }
 ```
 
+> [!TIP]
+> Optional [MCP Lazy Proxy](https://github.com/kucharskill/mcpLazyProxy) helps manage duplicated and orphaned stdio processes. When it starts a backend through `npx -y --prefer-online mcp-speechmatics-transcribe@latest`, each new backend start checks the current package version, including after an idle shutdown.
+
 On Windows, clients that require an executable path can use npx.cmd.
 For a local env file, append --env-file and its absolute path.
 With no file argument, the command starts the MCP server; the explicit mcp subcommand
-also works. New npx launches resolve the current published package. An already
-running MCP wrapper keeps its loaded code until restarted. For npx-managed
-installations, individual tool calls resolve the latest CLI through npx.
+also works. CLI and MCP share tool definitions from the same installed package.
+A running instance keeps that version until restarted. Discovery and token status
+run in the MCP process; transcription uses a worker from the same installation so
+cancellation can stop its media-processing children.
 Allow enough tool time for uploads and processing; the API timeout defaults to
 900 seconds.
 

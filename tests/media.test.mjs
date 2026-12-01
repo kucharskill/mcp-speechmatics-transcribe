@@ -4,6 +4,8 @@ import { execFileSync } from "node:child_process";
 import { mkdir, mkdtemp, readFile, writeFile, rm, readdir } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { Client } from "@modelcontextprotocol/client";
+import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import { resolveBinary } from "mcp-ffmpeg-runtime";
 const { command } = await resolveBinary("ffmpeg");
 process.env.FFMPEG_OFFLINE = "true";
@@ -125,6 +127,27 @@ test("transcription exports corrected JSON, Markdown metadata and captions while
     const log = JSON.parse(await readFile(output.logPath, "utf8"));
     assert.equal(log.transcriptions[0].audioDurationSeconds, 2.2);
     assert.equal(log.transcriptions[0].originalDurationSeconds, 4);
+    const client = new Client({ name: "media-parity", version: "1" });
+    const transport = new StdioClientTransport({
+      command: process.execPath, args: [resolve("mcp.js")],
+      env: { ...env, NODE_OPTIONS: `${env.NODE_OPTIONS ?? ""} --import=${pathToFileURL(preload).href}`.trim() },
+      stderr: "pipe",
+    });
+    try {
+      await client.connect(transport);
+      const mcp = await client.callTool({ name: "transcribe", arguments: {
+        file: input, extractFrames: true, silenceMinimumSeconds: 0.5,
+        silenceMarginSeconds: 0.1, frameMaxCount: 3,
+      } });
+      assert.equal(mcp.isError, undefined, JSON.stringify(mcp));
+      const exported = mcp.structuredContent;
+      assert.equal(exported.jobId, output.jobId);
+      assert.equal(exported.timestamps, output.timestamps);
+      assert.equal(exported.compactSeconds, output.compactSeconds);
+      assert.equal(exported.frames.count, output.frames.count);
+      assert.equal(await readFile(exported.subtitlesFile, "utf8"), await readFile(output.subtitlesFile, "utf8"));
+      assert.deepEqual(JSON.parse(await readFile(exported.segmentsFile, "utf8")), JSON.parse(await readFile(output.segmentsFile, "utf8")));
+    } finally { await client.close(); }
   } finally { await rm(directory, { recursive: true, force: true }); }
 });
 

@@ -4,7 +4,8 @@ import { readLog } from "./history.js";
 import { ApiError } from "./speechmatics.js";
 import { refreshUsage, lifetimeSince } from "./usage.js";
 
-export async function tokenStatus({ since, until } = {}) {
+export async function tokenStatus({ since, until } = {}, { signal } = {}) {
+  signal?.throwIfAborted();
   const today = new Date().toISOString().slice(0, 10);
   since ??= lifetimeSince;
   until ??= today;
@@ -15,6 +16,7 @@ export async function tokenStatus({ since, until } = {}) {
     .map((entry) => entry.tokenSha256));
   const results = [];
   for (const { login, token } of tokens) {
+    signal?.throwIfAborted();
     const identity = login ? { login } : {
       token: token.length > 12 ? token.slice(0, 4) + "****" + token.slice(-4) : "****",
     };
@@ -24,9 +26,10 @@ export async function tokenStatus({ since, until } = {}) {
       continue;
     }
     try {
-      const { since: start, until: end, summary, details } = await refreshUsage({ token, login }, since, until);
+      const { since: start, until: end, summary, details } = await refreshUsage({ token, login }, since, until, signal);
       results.push({ ...identity, status: "active", usage: { since: start, until: end, summary, details } });
     } catch (error) {
+      signal?.throwIfAborted();
       results.push({
         ...identity, status: "error",
         error: {
