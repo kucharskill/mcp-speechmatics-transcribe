@@ -55,7 +55,9 @@ cancellation can stop its media-processing children.
 Allow enough tool time for uploads and processing; the API timeout defaults to
 900 seconds.
 
-The transcribe tool requires an absolute file path. It exposes transcription,
+The transcribe tool requires an absolute file path on the server's operating system;
+relative paths are rejected. Standalone CLI file arguments can still be relative
+to the current working directory. It exposes transcription,
 silence removal, and optional screenshot settings with their configured defaults.
 Missing credentials are reported when the tool is called; tool discovery remains available.
 

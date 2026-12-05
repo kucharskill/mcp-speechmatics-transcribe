@@ -9,6 +9,22 @@ import { createHash } from "node:crypto";
 import { parseTokens } from "../modules/config.js";
 import { buildMarkdown } from "../modules/markdown.js";
 import { selectAudioEvents } from "../modules/audio-events.js";
+import { absoluteFileSchema } from "../modules/tools.js";
+
+test("tool file paths require native fully qualified paths", () => {
+  const windows = absoluteFileSchema("win32");
+  for (const file of ["C:\\media\\sample.mp3", "C:/media/sample.mp3", "\\\\server\\share\\sample.mp3", "\\\\?\\C:\\sample.mp3"]) {
+    assert.equal(windows.parse(file), file);
+  }
+  for (const file of ["sample.mp3", "../sample.mp3", "C:sample.mp3", "\\sample.mp3", "/sample.mp3"]) {
+    assert.equal(windows.safeParse(file).success, false);
+  }
+  const posix = absoluteFileSchema("linux");
+  assert.equal(posix.parse("/media/sample.mp3"), "/media/sample.mp3");
+  for (const file of ["sample.mp3", "../sample.mp3", "C:\\sample.mp3"]) {
+    assert.equal(posix.safeParse(file).success, false);
+  }
+});
 
 test("token entries support optional logins and reject empty tokens", () => {
   assert.deepEqual(parseTokens("user:key:part,bare,:third"), [
@@ -150,7 +166,7 @@ test("CLI and MCP use an explicit env file and export a mocked transcription", {
   await writeFile(envFile, "SPEECHMATICS_TOKENS=synthetic-token\nSPEECHMATICS_LANGUAGE=en\n");
   const childArgs = ["--import", pathToFileURL(mock).href, join(root, "cli.js"), "--env-file", envFile];
   try {
-    const output = execFileSync(process.execPath, [...childArgs, input], {
+    const output = execFileSync(process.execPath, [...childArgs, "sample.mp3"], {
       cwd: directory, env: environment, encoding: "utf8",
     });
     const result = JSON.parse(output);
@@ -190,6 +206,7 @@ test("CLI and MCP use an explicit env file and export a mocked transcription", {
       }));
       assert.deepEqual(listed.result.tools, cliManifest.tools);
       assert.equal(listed.result.tools[0].name, "transcribe");
+      assert.ok(listed.result.tools[0].inputSchema.properties.file.pattern);
       assert.equal(listed.result.tools[1].name, "token_status");
       assert.equal(listed.result.tools[0].inputSchema.properties.diarization, undefined);
       assert.equal(init.result.capabilities.tools.listChanged, true);
@@ -209,9 +226,13 @@ test("CLI and MCP use an explicit env file and export a mocked transcription", {
       assert.match(crashed.result.content[0].text, /CLI process exited with 7/);
       const retry = await call("tools/call", { name: "transcribe", arguments: { file: input, disableDiarization: true } });
       assert.equal(retry.result.structuredContent.jobId, "synthetic-job");
+      const relative = await call("tools/call", { name: "transcribe", arguments: { file: "sample.mp3" } });
+      assert.ok(relative.error || relative.result.isError);
+      assert.match(JSON.stringify(relative), /absolute path|pattern/i);
       const unknown = await call("tools/call", { name: "new-cli-tool", arguments: {} });
       assert.match(unknown.result.content[0].text, /Unknown tool: new-cli-tool/);
-      assert.equal((await readFile(join(directory, "workers.log"), "utf8")).trim().split("\n").length, 4);
+      const workers = (await readFile(join(directory, "workers.log"), "utf8")).trim().split("\n").length;
+      assert.equal(workers, 5);
     } finally {
       const closed = new Promise((done) => child.once("close", done));
       child.stdin.end();
