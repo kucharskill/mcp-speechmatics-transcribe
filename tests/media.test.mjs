@@ -13,6 +13,7 @@ import { prepareMedia } from "../modules/media-preparation.js";
 import { defaults, optionsSchema } from "../modules/options.js";
 import { buildTimeline, originalTime, restoreTranscript } from "../modules/timeline.js";
 import { formatTime } from "../modules/time-format.js";
+import { extractFrames } from "mcp-extract-video-frames";
 
 const run = (args) => execFileSync(command, ["-nostdin", "-hide_banner", "-loglevel", "error", "-y", ...args], { stdio: "pipe" });
 
@@ -23,6 +24,33 @@ async function fixture() {
   run(["-f", "lavfi", "-i", "testsrc2=size=96x64:rate=10:duration=4", "-f", "lavfi", "-i", "aevalsrc=if(lt(t\\,1)+gt(t\\,3)\\,0.3*sin(2*PI*440*t)\\,0):s=16000:d=4", "-c:v", "mpeg4", "-c:a", "pcm_s16le", "-shortest", input]);
   return { directory, input };
 }
+
+test("shared frame extraction handles hundreds of retained intervals before API submission", async () => {
+  await mkdir(".tmp", { recursive: true });
+  const directory = await mkdtemp(resolve(".tmp", "many-intervals-"));
+  const input = join(directory, "fixture.mkv");
+  const segments = Array.from({ length: 256 }, (_, i) => ({
+    originalStart: i * 0.25, originalEnd: i * 0.25 + 0.125,
+    compactStart: i * 0.125, compactEnd: (i + 1) * 0.125,
+  }));
+  const timeline = { originalSeconds: 64, compactSeconds: 32, segments, timestamps: "original" };
+  try {
+    run(["-f", "lavfi", "-i", "testsrc2=size=96x64:rate=16:duration=64", "-c:v", "mpeg4", input]);
+    const result = await extractFrames(input, {
+      outputDir: join(directory, "frames"), timeline, frameMode: "interval",
+      frameIntervalSeconds: 0.2, frameMaxCount: 12, frameMaxHeight: 64,
+    });
+    assert.equal(result.status, "complete");
+    assert.equal(result.count, 12);
+    const manifest = JSON.parse(await readFile(result.manifest, "utf8"));
+    assert.ok(manifest.frames.at(-1).sourceSeconds > 60);
+    for (const frame of manifest.frames) {
+      assert.ok(Math.abs(frame.sourceSeconds - originalTime(frame.compactSeconds, timeline)) < 0.001);
+      assert.ok(segments.some(s => frame.sourceSeconds >= s.originalStart && frame.sourceSeconds < s.originalEnd));
+      assert.match(frame.file, /^frame-\d{2}-\d{2}-\d{2}-\d{3}-\d{4}\.png$/);
+    }
+  } finally { await rm(directory, { recursive: true, force: true }); }
+});
 
 test("timeline restores original boundaries, events and precise timestamps without mutating input", () => {
   const timeline = buildTimeline(10, [[2, 7]], 0.3);
