@@ -37,6 +37,10 @@
   "publishConfig": {
     "access": "public"
   },
+  "bundleDependencies": [
+    "mcp-extract-video-frames",
+    "mcp-ffmpeg-runtime"
+  ],
   "scripts": {
     "cli": "node cli.js",
     "mcp": "node mcp.js",
