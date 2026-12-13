@@ -57,7 +57,7 @@ export function createTools(configuredDefaults) {
       definition: {
         description: "Check configured tokens and read Batch usage from Speechmatics. Default scope is lifetime (1970-01-01 through today). Hours are rounded to one decimal. Successful reads update local usage snapshots used for token selection; exclusions are unchanged. Excluded tokens are reported without API requests. Identity is the configured login or a masked token. API access does not guarantee funds for transcription. Usage is returned in the API's scope, not attributed exclusively to a key.",
         inputSchema: z.strictObject({
-          since: z.iso.date().optional().describe("Inclusive start date YYYY-MM-DD. Defaults to 1970-01-01 for all available history."),
+          since: z.iso.date().optional().describe("Inclusive start date YYYY-MM-DD. Defaults to 1970-01-01 for all available history. If since equals until, the start moves back one UTC day; returned dates show the actual queried scope."),
           until: z.iso.date().optional().describe("Inclusive end date YYYY-MM-DD. Defaults explicitly to today in UTC, including the current day's usage."),
         }),
         annotations: { readOnlyHint: false },

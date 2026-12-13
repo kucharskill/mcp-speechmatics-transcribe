@@ -9,9 +9,16 @@ export function roundedUsage(usage) {
 }
 
 export async function refreshUsage({ token, login }, since = lifetimeSince, until = new Date().toISOString().slice(0, 10), signal) {
+  if (since === until) {
+    const previous = new Date(`${since}T00:00:00.000Z`);
+    previous.setUTCDate(previous.getUTCDate() - 1);
+    since = previous.toISOString().slice(0, 10);
+  }
   const requestedAt = new Date().toISOString();
   const timeout = AbortSignal.timeout(15000);
-  const result = await getUsage(token, since, until, signal ? AbortSignal.any([signal, timeout]) : timeout);
+  const received = await getUsage(token, since, until, signal ? AbortSignal.any([signal, timeout]) : timeout);
+  const empty = received.summary === null && (received.details === null || (Array.isArray(received.details) && received.details.length === 0));
+  const result = empty ? { ...received, summary: [], details: [] } : received;
   if (result.since?.slice(0, 10) !== since || result.until?.slice(0, 10) !== until) throw new Error("Usage response does not cover the requested dates.");
   if (!Array.isArray(result.summary) || !result.summary.every((row) => Number.isFinite(row.duration_hrs) && row.duration_hrs >= 0 && Number.isInteger(row.count) && row.count >= 0)) throw new Error("Invalid usage statistics.");
   const durationSeconds = result.summary.reduce((total, row) => total + row.duration_hrs * 3600, 0);

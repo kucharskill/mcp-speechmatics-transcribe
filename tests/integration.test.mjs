@@ -10,6 +10,68 @@ import { parseTokens } from "../modules/config.js";
 import { buildMarkdown } from "../modules/markdown.js";
 import { selectAudioEvents } from "../modules/audio-events.js";
 import { absoluteFileSchema } from "../modules/tools.js";
+import { Client } from "@modelcontextprotocol/client";
+import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
+
+test("SDK token status accepts empty accounts and expands equal dates without hiding invalid responses", async () => {
+  await mkdir(".tmp", { recursive: true });
+  const directory = await mkdtemp(resolve(".tmp", "empty-usage-"));
+  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^SPEECHMATICS_/i.test(key)));
+  Object.assign(env, { TEMP: directory, TMP: directory, TMPDIR: directory,
+    SPEECHMATICS_TOKENS: "new:synthetic-new,bad:synthetic-bad", SPEECHMATICS_ENV_FILE: join(directory, "missing.env") });
+  const control = join(directory, "control.json"), mock = join(directory, "mock.mjs");
+  await writeFile(mock, `
+    import assert from 'node:assert/strict';
+    import {readFileSync} from 'node:fs';
+    globalThis.fetch=async(url,init)=>{
+      assert.equal(init.method,'GET');
+      const u=new URL(url),expected=JSON.parse(readFileSync(${JSON.stringify(control)},'utf8'));
+      assert.equal(u.pathname,'/v2/usage');
+      assert.equal(u.searchParams.get('since'),expected.since);
+      assert.equal(u.searchParams.get('until'),expected.until);
+      if(init.headers.Authorization==='Bearer synthetic-bad')return Response.json({error:'Unauthorized'},{status:401});
+      const body={since:expected.since,until:expected.until,summary:null,details:null};
+      if(expected.kind==='missing')delete body.summary;
+      if(expected.kind==='invalid')body.summary={};
+      if(expected.kind==='inconsistent')body.details=[{count:1,duration_hrs:1}];
+      return Response.json(body);
+    };
+  `);
+  const today = new Date().toISOString().slice(0, 10);
+  try {
+    for (const modern of [false, true]) {
+      const client = new Client({ name: "empty-usage-test", version: "1" }, modern ? { versionNegotiation: { mode: { pin: "2026-07-28" } } } : {});
+      const transport = new StdioClientTransport({ command: process.execPath,
+        args: ["--import", pathToFileURL(mock).href, resolve("mcp.js")], cwd: directory, env, stderr: "pipe" });
+      try {
+        await client.connect(transport);
+        const tools = await client.listTools();
+        const schema = tools.tools.find(tool => tool.name === "token_status").inputSchema;
+        assert.ok(!schema.required?.length);
+        for (const [arguments_, since, until] of [
+          [{}, "1970-01-01", today],
+          [{ since: "2026-03-01", until: "2026-03-01" }, "2026-02-28", "2026-03-01"],
+          [{ since: "2024-03-01", until: "2024-03-01" }, "2024-02-29", "2024-03-01"],
+          [{ since: "2026-01-01", until: "2026-01-01" }, "2025-12-31", "2026-01-01"],
+        ]) {
+          await writeFile(control, JSON.stringify({ since, until }));
+          const result = await client.callTool({ name: "token_status", arguments: arguments_ });
+          assert.deepEqual(result.structuredContent.tokens[0], { login: "new", status: "active", usage: { since, until, summary: [], details: [] } });
+          assert.equal(result.structuredContent.tokens[1].error.httpStatus, 401);
+        }
+        for (const kind of ["missing", "invalid", "inconsistent"]) {
+          await writeFile(control, JSON.stringify({ since: "1970-01-01", until: today, kind }));
+          const result = await client.callTool({ name: "token_status", arguments: {} });
+          assert.match(result.structuredContent.tokens[0].error.message, /Invalid usage statistics/);
+        }
+      } finally { await client.close(); }
+    }
+    const stored = JSON.parse(await readFile(join(directory, "transcription", "logs.json"), "utf8"));
+    assert.ok(stored.usage.length >= 4);
+    assert.ok(stored.usage.every(row => row.durationSeconds === 0 && row.count === 0));
+    assert.ok(!JSON.stringify(stored).includes("synthetic-new"));
+  } finally { await rm(directory, { recursive: true, force: true }); }
+});
 
 test("tool file paths require native fully qualified paths", () => {
   const windows = absoluteFileSchema("win32");
