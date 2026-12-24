@@ -1,6 +1,6 @@
 {
   "name": "mcp-speechmatics-transcribe",
-  "version": "0.1.12",
+  "version": "0.1.32",
   "description": "Transcribe audio and video files with Speechmatics through a CLI and MCP server.",
   "type": "module",
   "license": "MIT",
@@ -53,8 +53,8 @@
     "@modelcontextprotocol/server": "^2.4.0",
     "commander": "^15.1.0",
     "dotenv": "^18.0.10",
-    "mcp-extract-video-frames": "latest",
-    "mcp-ffmpeg-runtime": "latest",
+    "mcp-extract-video-frames": "0.1.9",
+    "mcp-ffmpeg-runtime": "0.1.9",
     "proper-lockfile": "^4.1.2",
     "zod": "^4.6.7"
   },
