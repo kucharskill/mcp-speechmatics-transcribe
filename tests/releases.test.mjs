@@ -32,7 +32,15 @@ test("the automatic publisher resumes one failed version then releases every que
     git("remote", "add", "origin", remote); git("push", "-u", "origin", "main");
     const fakeNpm = join(directory, "npm.cjs"), attempts = join(directory, "attempts.jsonl"), failed = join(directory, "failed"), updates = join(directory, "updates.jsonl");
     await writeFile(fakeNpm, `const fs=require('node:fs');const args=process.argv.slice(2);const pkg=JSON.parse(fs.readFileSync('package.json'));
-      if(args[0]==='update'){if(!args.includes('mcp-ffmpeg-runtime')||!args.includes('mcp-extract-video-frames'))throw new Error('Both media dependencies must refresh');fs.appendFileSync(${JSON.stringify(updates)},JSON.stringify(args)+'\\n');const lock=JSON.parse(fs.readFileSync('package-lock.json'));lock.packages['node_modules/mcp-ffmpeg-runtime']={version:'0.1.4'};fs.writeFileSync('package-lock.json',JSON.stringify(lock));}
+      if (args[0] === 'update') {
+        if (!args.includes('mcp-ffmpeg-runtime') || !args.includes('mcp-extract-video-frames')) throw new Error('Both media dependencies must refresh');
+        fs.appendFileSync(${JSON.stringify(updates)},JSON.stringify(args)+'\\n');
+        const lock = JSON.parse(fs.readFileSync('package-lock.json'));
+        lock.packages[''].dependencies = pkg.dependencies;
+        lock.packages['node_modules/mcp-ffmpeg-runtime'] = {version: '0.1.4'};
+        lock.packages['node_modules/mcp-extract-video-frames'] = {version: '0.1.8'};
+        fs.writeFileSync('package-lock.json', JSON.stringify(lock));
+      }
       if(args[0]==='version'){pkg.version=args[1];fs.writeFileSync('package.json',JSON.stringify(pkg));const lock=JSON.parse(fs.readFileSync('package-lock.json'));lock.version=args[1];lock.packages[''].version=args[1];fs.writeFileSync('package-lock.json',JSON.stringify(lock));}
       if(args[1]==='release:publish'){fs.appendFileSync(${JSON.stringify(attempts)},JSON.stringify({version:pkg.version})+'\\n');if(!fs.existsSync(${JSON.stringify(failed)})){fs.writeFileSync(${JSON.stringify(failed)},'');process.exit(9);}}
     `);
@@ -48,7 +56,12 @@ test("the automatic publisher resumes one failed version then releases every que
     assert.equal(assigned.version, "0.1.13"); assert.equal(assignedRelease(repo, second), null);
     await releaseAll(repo, { base });
     assert.deepEqual(assignedRelease(repo, first), assigned);
-    assert.equal(JSON.parse(git("show", `${assigned.commit}:package-lock.json`)).packages["node_modules/mcp-ffmpeg-runtime"].version,"0.1.4");
+    const lock = JSON.parse(git("show", `${assigned.commit}:package-lock.json`));
+    const pkg = JSON.parse(git("show", `${assigned.commit}:package.json`));
+    assert.equal(lock.packages["node_modules/mcp-ffmpeg-runtime"].version, "0.1.4");
+    assert.deepEqual(pkg.dependencies, { "mcp-ffmpeg-runtime": "^0.1.4", "mcp-extract-video-frames": "0.1.8" });
+    assert.deepEqual(lock.packages[""].dependencies, pkg.dependencies);
+    assert.equal(JSON.parse(git("show", "main:package.json")).dependencies["mcp-extract-video-frames"], "latest");
     assert.equal((await readFile(updates,"utf8")).trim().split("\n").length,2);
     assert.equal(assignedRelease(repo, second).version, "0.1.14");
     assert.equal(git("rev-parse", "origin/main"), second);

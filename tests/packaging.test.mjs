@@ -16,8 +16,12 @@ test("release archive bundles tested media libraries for updates over stale late
     const pkg = JSON.parse(await readFile(join(directory, "package.json"), "utf8"));
     const archive = join(directory, ".tmp", "releases", `${pkg.name}-${pkg.version}.tgz`);
     const lock = JSON.parse(await readFile(join(directory, "package-lock.json"), "utf8"));
+    const manifest = JSON.parse(execFileSync("tar", ["-xOf", archive, "package/package.json"], { encoding: "utf8" }));
     for (const name of ["mcp-extract-video-frames", "mcp-ffmpeg-runtime"]) {
-      assert.equal(pkg.dependencies[name], "latest");
+      assert.equal(manifest.dependencies[name], pkg.dependencies[name]);
+      if (pkg.dependencies[name] !== "latest") {
+        assert.equal(pkg.dependencies[name], lock.packages[`node_modules/${name}`].version);
+      }
       assert.ok(pkg.bundleDependencies.includes(name));
       const bundled = JSON.parse(execFileSync("tar", ["-xOf", archive, `package/node_modules/${name}/package.json`], { encoding: "utf8" }));
       assert.equal(bundled.version, lock.packages[`node_modules/${name}`].version);
